@@ -4,12 +4,25 @@ export type WorkshopStockPreset = Pick<WorkshopStockItemInput, 'name' | 'unit' |
   category: string
 }
 
+const screwPresetNames = [
+  'Parafuso',
+  'Parafuso para MDF',
+  'Parafuso para madeira',
+  'Parafuso para dobradiça',
+  'Parafuso para corrediça',
+  'Parafuso soberbo',
+  'Parafuso autoatarraxante',
+]
+
+export function isWorkshopStockScrewPreset(name: string) {
+  return screwPresetNames.includes(name)
+}
+
 const hardwarePresets: WorkshopStockPreset[] = [
   'Corrediça invisível',
   'Dobradiça curva',
   'Puxador',
-  'Parafuso',
-  'Parafuso para MDF',
+  ...screwPresetNames,
   'Ferragem',
   'Dobradiça reta',
   'Dobradiça supercurva',

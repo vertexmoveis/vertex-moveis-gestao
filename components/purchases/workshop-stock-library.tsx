@@ -3,7 +3,7 @@
 import { Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { normalizeWorkshopStockSearch, workshopStockItemTypeLabels } from '@/lib/workshop-stock'
+import { matchesWorkshopStockSearch, workshopStockItemTypeLabels } from '@/lib/workshop-stock'
 import { workshopStockPresets, type WorkshopStockPreset } from '@/lib/workshop-stock-presets'
 
 const previewSize = 6
@@ -25,7 +25,7 @@ export function WorkshopStockLibrary({
   const matches = workshopStockPresets.filter((preset) => {
     if (itemType && preset.itemType !== itemType) return false
     const description = `${preset.name} ${preset.category} ${workshopStockItemTypeLabels[preset.itemType]}`
-    return !query || normalizeWorkshopStockSearch(description).includes(query)
+    return matchesWorkshopStockSearch(description, query)
   })
   const visible = query || expanded ? matches : matches.slice(0, previewSize)
 
