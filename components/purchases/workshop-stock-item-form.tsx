@@ -14,7 +14,7 @@ import {
   type WorkshopStockUnit,
 } from '@/lib/workshop-stock'
 import { isWorkshopStockScrewPreset, workshopStockPresets, type WorkshopStockPreset } from '@/lib/workshop-stock-presets'
-import { parseWorkshopStockQuantity, workshopStockInputNumber } from './workshop-stock-form-quantity'
+import { parseWorkshopStockQuantity, workshopStockCountLimit, workshopStockInputNumber } from './workshop-stock-form-quantity'
 
 type ItemType = WorkshopStockItemInput['itemType']
 
@@ -131,7 +131,7 @@ export function WorkshopStockItemForm({
     const thicknessMm = isMdf ? parseWorkshopStockQuantity(draft.thicknessMm) : null
     const lengthMm = isMdf ? parseWorkshopStockQuantity(draft.lengthMm) : null
     const widthMm = isMdf ? parseWorkshopStockQuantity(draft.widthMm) : null
-    const initialQuantity = isScrew ? parseWorkshopStockQuantity(draft.initialQuantity) : null
+    const initialQuantity = isScrew ? parseWorkshopStockQuantity(draft.initialQuantity, workshopStockCountLimit) : null
 
     if (baseName.length < 2) return setError('Informe um nome para o material.')
     if (isScrew && (draft.diameterMm.trim() || draft.screwLengthMm.trim()) && (!diameter || !screwLength)) {
@@ -139,7 +139,7 @@ export function WorkshopStockItemForm({
     }
     if (name.length > 120) return setError('Encurte o nome do material para que ele caiba com as medidas.')
     if (isScrew && draft.initialQuantity.trim() && (initialQuantity === null || !Number.isInteger(initialQuantity))) {
-      return setError('Informe uma quantidade inicial em unidades inteiras, de zero a 1.000.000.')
+      return setError('Informe uma quantidade inicial válida em unidades inteiras.')
     }
     if (draft.minimumStock.trim() && minimumStock === null) return setError('Informe um estoque mínimo válido.')
     if (draft.unitsPerPackage.trim() && !unitsPerPackage) return setError('Informe um conteúdo por caixa maior que zero.')
