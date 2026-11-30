@@ -42,6 +42,10 @@ export type WorkshopStockItemInput = {
   widthMm?: number | null
 }
 
+export type WorkshopStockItemCreation = WorkshopStockItemInput & {
+  initialQuantity?: number
+}
+
 export type WorkshopStockItemView = Required<WorkshopStockItemInput> & {
   id: string
   active: boolean
@@ -95,7 +99,19 @@ const unitLabels = {
 const quantityFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
 
 export function normalizeWorkshopStockSearch(value: string) {
-  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim()
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase('pt-BR')
+    .replace(/(\d)\.(?=\d)/g, '$1,')
+    .replace(/(\d)\s*[x×]\s*(?=\d)/g, '$1 ')
+    .trim()
+}
+
+export function matchesWorkshopStockSearch(value: string, normalizedQuery: string) {
+  if (!normalizedQuery) return true
+  const normalizedValue = normalizeWorkshopStockSearch(value)
+  return normalizedQuery.split(/\s+/).every((word) => normalizedValue.includes(word))
 }
 
 export function workshopStockUnitLabel(unit: WorkshopStockUnit, amount = 1) {

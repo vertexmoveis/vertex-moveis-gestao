@@ -7,9 +7,11 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Input, Select } from '@/components/ui/input'
 import {
   formatWorkshopStockQuantity,
+  matchesWorkshopStockSearch,
   normalizeWorkshopStockSearch,
   workshopStockItemTypes,
   workshopStockItemTypeLabels,
+  type WorkshopStockItemCreation,
   type WorkshopStockItemInput,
   type WorkshopStockItemType,
   type WorkshopStockItemView,
@@ -31,7 +33,7 @@ type StockPanel =
 
 type StockMovement = WorkshopStockMovementInput | { action: 'REVERSE_MOVEMENT'; movementId: string; reason: string }
 type StockMutation =
-  | ({ action: 'CREATE_ITEM' } & WorkshopStockItemInput)
+  | ({ action: 'CREATE_ITEM' } & WorkshopStockItemCreation)
   | ({ action: 'UPDATE_ITEM'; itemId: string } & WorkshopStockItemInput)
   | { action: 'SET_ITEM_ACTIVE'; itemId: string; active: boolean }
   | StockMovement
@@ -222,7 +224,7 @@ export function WorkshopStockBoard() {
     const type = displayItemType(item)
     if (itemType && type !== itemType) return false
     const description = `${item.name} ${workshopStockItemTypeLabels[type]} ${itemDetails(item)} ${item.location || ''}`
-    return !query || normalizeWorkshopStockSearch(description).includes(query)
+    return matchesWorkshopStockSearch(description, query)
   }).sort((left, right) => nameOrder.compare(left.name, right.name))
   const actionsDisabled = busy || loading || Boolean(loadError)
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod'
@@ -48,7 +49,10 @@ const movementNotes = { supplier: textField(160), reason: textField(500), refere
 const packaging = { packaged: z.boolean().optional(), expectedUnitsPerPackage: quantity.optional() }
 
 const stockActionSchema = z.discriminatedUnion('action', [
-  stockProfile.extend({ action: z.literal('CREATE_ITEM') }).strict(),
+  stockProfile.extend({
+    action: z.literal('CREATE_ITEM'),
+    initialQuantity: quantityField(0, workshopStockMaximum).default(0),
+  }).strict(),
   stockProfile.extend({ action: z.literal('UPDATE_ITEM'), itemId }).strict(),
   z.object({ action: z.literal('SET_ITEM_ACTIVE'), itemId, active: z.boolean() }).strict(),
   z.object({ action: z.literal('RECORD_PURCHASE'), requestId: uuid, itemId, quantity }).strict(),
@@ -159,7 +163,12 @@ export async function GET(req: NextRequest) {
   }
 }
 
-async function saveItem(profile: StockProfile, id?: string) {
+type ItemAction = Extract<z.infer<typeof stockActionSchema>, {
+  action: 'CREATE_ITEM' | 'UPDATE_ITEM'
+}>
+
+async function saveItem(profile: ItemAction, actorId: string) {
+  const id = profile.action === 'UPDATE_ITEM' ? profile.itemId : undefined
   const previous = id ? await prisma.workshopStockItem.findUnique({ where: { id } }) : null
   if (id && !previous) throw new WorkshopStockError('Material não encontrado.', 404)
   if (previous && previous.unit !== profile.unit) {
@@ -183,9 +192,31 @@ async function saveItem(profile: StockProfile, id?: string) {
   }
 
   const data = profileData(profile)
-  return previous
-    ? await prisma.workshopStockItem.update({ where: { id: previous.id }, data })
-    : await prisma.workshopStockItem.create({ data })
+  if (profile.action === 'UPDATE_ITEM') {
+    return prisma.workshopStockItem.update({ where: { id: profile.itemId }, data })
+  }
+
+  const { initialQuantity } = profile
+  if (isCountedStockUnit(profile.unit) && !Number.isInteger(initialQuantity)) {
+    throw new WorkshopStockError('Informe uma quantidade inicial inteira para esta unidade.', 400)
+  }
+
+  return prisma.workshopStockItem.create({
+    data: {
+      ...data,
+      stockQuantity: initialQuantity,
+      receipts: initialQuantity > 0 ? {
+        create: {
+          id: randomUUID(),
+          kind: 'COUNT',
+          quantity: initialQuantity,
+          balanceAfter: initialQuantity,
+          reason: 'Saldo inicial informado no cadastro',
+          createdById: actorId,
+        },
+      } : undefined,
+    },
+  })
 }
 
 type MovementAction = Extract<z.infer<typeof stockActionSchema>, {
@@ -227,7 +258,7 @@ export async function POST(req: NextRequest) {
     const input = parsed.data
 
     if (input.action === 'CREATE_ITEM' || input.action === 'UPDATE_ITEM') {
-      const item = await saveItem(input, input.action === 'UPDATE_ITEM' ? input.itemId : undefined)
+      const item = await saveItem(input, auth.user.id)
       return NextResponse.json({ item: serializeWorkshopStockItem(item) }, { status: input.action === 'CREATE_ITEM' ? 201 : 200 })
     }
     if (input.action === 'SET_ITEM_ACTIVE') {

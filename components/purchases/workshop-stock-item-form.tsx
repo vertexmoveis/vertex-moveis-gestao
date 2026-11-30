@@ -4,15 +4,17 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import {
+  formatWorkshopStockQuantity,
   isCountedStockUnit,
   workshopStockUnitLabel,
   workshopStockUnits,
+  type WorkshopStockItemCreation,
   type WorkshopStockItemInput,
   type WorkshopStockItemView,
   type WorkshopStockUnit,
 } from '@/lib/workshop-stock'
-import { workshopStockPresets, type WorkshopStockPreset } from '@/lib/workshop-stock-presets'
-import { parseWorkshopStockQuantity, workshopStockInputNumber } from './workshop-stock-form-quantity'
+import { isWorkshopStockScrewPreset, workshopStockPresets, type WorkshopStockPreset } from '@/lib/workshop-stock-presets'
+import { parseWorkshopStockQuantity, workshopStockCountLimit, workshopStockInputNumber } from './workshop-stock-form-quantity'
 
 type ItemType = WorkshopStockItemInput['itemType']
 
@@ -30,6 +32,7 @@ const unitOptions = workshopStockUnits.map((unit) => ({
 
 const hardwarePresets = workshopStockPresets.filter((preset) => preset.itemType === 'HARDWARE')
 const hardwareOptions = hardwarePresets.map(({ name }) => ({ value: name, label: name }))
+const emptyScrewDraft = { diameterMm: '', screwLengthMm: '', initialQuantity: '' }
 
 function mdfUnit(itemType: ItemType): WorkshopStockUnit | undefined {
   if (itemType === 'MDF_SHEET') return 'chapa'
@@ -52,6 +55,7 @@ function initialDraft(item?: WorkshopStockItemView, preset?: WorkshopStockPreset
     thicknessMm: workshopStockInputNumber(item?.thicknessMm),
     lengthMm: workshopStockInputNumber(item?.lengthMm),
     widthMm: workshopStockInputNumber(item?.widthMm),
+    ...emptyScrewDraft,
   }
 }
 
@@ -67,7 +71,7 @@ export function WorkshopStockItemForm({
   item?: WorkshopStockItemView
   preset?: WorkshopStockPreset
   busy: boolean
-  onSubmit: (input: WorkshopStockItemInput) => void
+  onSubmit: (input: WorkshopStockItemCreation) => void
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(() => initialDraft(item, preset))
@@ -76,6 +80,13 @@ export function WorkshopStockItemForm({
   const nameInput = useRef<HTMLInputElement>(null)
   const isMdf = Boolean(mdfUnit(draft.itemType))
   const isOffcut = draft.itemType === 'MDF_OFFCUT'
+  const isScrew = !item && isWorkshopStockScrewPreset(hardwareType)
+  const diameter = isScrew ? parseWorkshopStockQuantity(draft.diameterMm) : null
+  const screwLength = isScrew ? parseWorkshopStockQuantity(draft.screwLengthMm) : null
+  const baseName = draft.name.trim()
+  const measuredName = baseName && diameter && screwLength
+    ? `${baseName} ${formatWorkshopStockQuantity(diameter)} × ${formatWorkshopStockQuantity(screwLength)} mm`
+    : null
   const availableTypes = itemTypeOptions.filter(({ value }) => (
     !item || value === item.itemType || !mdfUnit(value) || item.unit === mdfUnit(value)
   ))
@@ -91,8 +102,7 @@ export function WorkshopStockItemForm({
   function chooseHardware(value: string) {
     setHardwareType(value)
     const hardware = hardwarePresets.find(({ name }) => name === value)
-    if (!hardware) return
-    setDraft((current) => ({ ...current, ...hardware }))
+    setDraft((current) => ({ ...current, ...hardware, ...emptyScrewDraft }))
     setError('')
   }
 
@@ -103,6 +113,7 @@ export function WorkshopStockItemForm({
       const hasCustomCategory = current.category && !['MDF', 'Ferragens'].includes(current.category)
       return {
         ...current,
+        ...emptyScrewDraft,
         itemType,
         category: hasCustomCategory ? current.category : suggestedCategory,
         unit: item?.unit ?? mdfUnit(itemType) ?? (mdfUnit(current.itemType) ? 'unidade' : current.unit),
@@ -114,14 +125,22 @@ export function WorkshopStockItemForm({
     event.preventDefault()
     if (busy) return
     setError('')
-    const name = draft.name.trim()
+    const name = measuredName ?? baseName
     const minimumStock = parseWorkshopStockQuantity(draft.minimumStock)
     const unitsPerPackage = parseWorkshopStockQuantity(draft.unitsPerPackage)
     const thicknessMm = isMdf ? parseWorkshopStockQuantity(draft.thicknessMm) : null
     const lengthMm = isMdf ? parseWorkshopStockQuantity(draft.lengthMm) : null
     const widthMm = isMdf ? parseWorkshopStockQuantity(draft.widthMm) : null
+    const initialQuantity = isScrew ? parseWorkshopStockQuantity(draft.initialQuantity, workshopStockCountLimit) : null
 
-    if (name.length < 2) return setError('Informe um nome para o material.')
+    if (baseName.length < 2) return setError('Informe um nome para o material.')
+    if (isScrew && (draft.diameterMm.trim() || draft.screwLengthMm.trim()) && (!diameter || !screwLength)) {
+      return setError('Informe diâmetro e comprimento maiores que zero ou deixe as duas medidas em branco.')
+    }
+    if (name.length > 120) return setError('Encurte o nome do material para que ele caiba com as medidas.')
+    if (isScrew && draft.initialQuantity.trim() && (initialQuantity === null || !Number.isInteger(initialQuantity))) {
+      return setError('Informe uma quantidade inicial válida em unidades inteiras.')
+    }
     if (draft.minimumStock.trim() && minimumStock === null) return setError('Informe um estoque mínimo válido.')
     if (draft.unitsPerPackage.trim() && !unitsPerPackage) return setError('Informe um conteúdo por caixa maior que zero.')
     if (isCountedStockUnit(draft.unit) && [minimumStock, unitsPerPackage].some((value) => value !== null && !Number.isInteger(value))) {
@@ -148,6 +167,7 @@ export function WorkshopStockItemForm({
       thicknessMm,
       lengthMm,
       widthMm,
+      ...(initialQuantity === null ? {} : { initialQuantity }),
     })
   }
 
@@ -160,10 +180,19 @@ export function WorkshopStockItemForm({
         <Input ref={nameInput} label="Nome do material" value={draft.name} onChange={(event) => updateField('name', event.target.value)} maxLength={120} placeholder="Ex.: Corrediça invisível 450 mm" required />
         <Select label="Tipo de material" value={draft.itemType} onChange={(event) => changeItemType(event.target.value as ItemType)} options={availableTypes} />
         <Input label="Categoria (opcional)" value={draft.category} onChange={(event) => updateField('category', event.target.value)} maxLength={80} placeholder="Ex.: Ferragens" />
-        <Select label="Unidade" value={draft.unit} onChange={(event) => updateField('unit', event.target.value as WorkshopStockUnit)} options={unitOptions} disabled={Boolean(item) || isMdf} />
+        <Select label="Unidade" value={draft.unit} onChange={(event) => updateField('unit', event.target.value as WorkshopStockUnit)} options={unitOptions} disabled={Boolean(item) || isMdf || isScrew} />
         <Input label="Código interno" value={draft.code} onChange={(event) => updateField('code', event.target.value)} maxLength={80} />
         <Input label="Marca" value={draft.brand} onChange={(event) => updateField('brand', event.target.value)} maxLength={120} />
       </fieldset>
+      {isScrew && (
+        <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-3">
+          <legend className="mb-3 text-sm font-semibold text-[#121212]">Medidas e quantidade</legend>
+          <Input label="Diâmetro (mm)" value={draft.diameterMm} inputMode="decimal" onChange={(event) => updateField('diameterMm', event.target.value)} placeholder="Ex.: 3,5" />
+          <Input label="Comprimento (mm)" value={draft.screwLengthMm} inputMode="decimal" onChange={(event) => updateField('screwLengthMm', event.target.value)} placeholder="Ex.: 30" />
+          <Input label="Quantidade inicial" value={draft.initialQuantity} inputMode="numeric" onChange={(event) => updateField('initialQuantity', event.target.value)} helperText="Unidades disponíveis agora." />
+          {measuredName && <p className="break-words text-sm text-[#555] sm:col-span-3">Nome no estoque <strong className="text-[#121212]">{measuredName}</strong></p>}
+        </fieldset>
+      )}
       {isMdf && (
         <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
           <legend className="mb-3 text-sm font-semibold text-[#121212]">Medidas e acabamento</legend>
