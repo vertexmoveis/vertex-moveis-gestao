@@ -580,6 +580,17 @@ export default function ProjectDetailPage() {
           </button>
         </div>
 
+        <nav aria-label="Áreas do projeto" className="flex gap-1 overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white px-2 py-1.5 shadow-sm">
+          <a href="#resumo" className="shrink-0 border-b-2 border-[#FF6B00] px-3 py-2 text-sm font-semibold text-[#121212]">Resumo</a>
+          <a href="#ambientes" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#595959] hover:text-[#121212]">Ambientes</a>
+          {selectedPhase !== 'PRODUCTION' ? <a href="#prazos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Prazos</a> : null}
+          {selectedPhase !== 'PRODUCTION' ? <a href="#financeiro" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Financeiro</a> : null}
+          {selectedPhase === 'PRODUCTION' ? <a href="#materiais" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Materiais</a> : null}
+          <a href="#arquivos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Arquivos</a>
+          {selectedPhase === 'COMPLETED' ? <a href="#historico" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Histórico</a> : null}
+          <a href="#comentarios" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Comentários</a>
+        </nav>
+
         <ProjectTechnicalApproval {...project} projectId={project.id} onUpdated={() => void loadProject(true)} />
         <ProjectDeliveryForecast key={`${project.id}:${project.deliveryForecastMonth || ''}`} projectId={project.id} month={project.deliveryForecastMonth} canWrite={project.canWrite} onUpdated={() => void loadProject(true)} />
 
@@ -604,17 +615,6 @@ export default function ProjectDetailPage() {
         />
 
         <div id="producao" className="scroll-mt-28"><ProjectEnvironmentWorkflow projectId={project.id} environments={environments} canWrite={project.canWrite} onUpdated={handleEnvironmentUpdated} /></div>
-
-        <nav aria-label="Áreas do projeto" className="flex gap-1 overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white px-2 py-1.5 shadow-sm">
-          <a href="#resumo" className="shrink-0 border-b-2 border-[#FF6B00] px-3 py-2 text-sm font-semibold text-[#121212]">Resumo</a>
-          <a href="#ambientes" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Ambientes</a>
-          {selectedPhase !== 'PRODUCTION' ? <a href="#prazos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Prazos</a> : null}
-          {selectedPhase !== 'PRODUCTION' ? <a href="#financeiro" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Financeiro</a> : null}
-          {selectedPhase === 'PRODUCTION' ? <a href="#materiais" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Materiais</a> : null}
-          <a href="#arquivos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Arquivos</a>
-          {selectedPhase === 'COMPLETED' ? <a href="#historico" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Histórico</a> : null}
-          <a href="#comentarios" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Comentários</a>
-        </nav>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Panel */}
