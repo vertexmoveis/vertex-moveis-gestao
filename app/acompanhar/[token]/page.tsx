@@ -7,6 +7,7 @@ import { formatDateOnly } from '@/lib/date-only'
 import { deliveryForecastMonthLabel } from '@/lib/delivery-forecast'
 import { environmentWorkflowLabel, environmentWorkflowTone, getEnvironmentWorkflowStage } from '@/lib/environment-workflow'
 import { hashProjectPortalToken } from '@/lib/project-portal'
+import { getPublicProjectPhaseIndex, summarizePublicProjectProgress } from '@/lib/project-portal-progress'
 import { PublicInstallationActions } from '@/components/projects/public-installation-actions'
 import { PublicProjectSupport } from '@/components/projects/public-project-support'
 import { canOpenPublicWarranty, warrantyDeadline } from '@/lib/project-portal-support'
@@ -29,32 +30,77 @@ const phases = [
   {
     label: 'Projeto',
     icon: PencilRuler,
-    lastStage: 'SENDING_TO_PRODUCTION',
     image: '/portal/projeto.webp',
     alt: 'Mãos digitando em um notebook com o desenho de uma cozinha planejada',
   },
   {
     label: 'Fabricação',
     icon: Hammer,
-    lastStage: 'PRODUCTION_READY',
     image: '/portal/fabricacao.webp',
     alt: 'Marceneiro montando a estrutura de um armário na bancada',
   },
   {
     label: 'Entrega e instalação',
     icon: Truck,
-    lastStage: 'INSTALLATION',
     image: '/portal/instalacao.webp',
     alt: 'Instalador ajustando a dobradiça de um armário',
   },
   {
     label: 'Concluído',
     icon: CheckCircle2,
-    lastStage: 'COMPLETED',
     image: '/portal/concluido.webp',
     alt: 'Cozinha com armários de madeira e frentes claras já instalados',
   },
 ] as const
+
+const stepAppearance = {
+  complete: {
+    label: 'Concluída',
+    marker: 'border-[#CFE0C4] bg-[#EAF3E4] text-[#456239]',
+    status: 'text-[#456239]',
+    line: 'bg-[#B7CEA9]',
+  },
+  active: {
+    label: 'Em andamento',
+    marker: 'border-[#F0A573] bg-[#FFCAA4] text-[#70330E]',
+    status: 'text-[#9F4515]',
+    line: 'bg-[#DED8CD]',
+  },
+  next: {
+    label: 'Próxima',
+    marker: 'border-[#DED8CD] bg-[#F9F7F2] text-[#61594D]',
+    status: 'text-[#61594D]',
+    line: 'bg-[#DED8CD]',
+  },
+  occupied: {
+    label: 'Com ambientes',
+    marker: 'border-[#E8D5B9] bg-[#F7EDDF] text-[#664C35]',
+    status: 'text-[#664C35]',
+    line: 'bg-[#DED8CD]',
+  },
+  upcoming: {
+    label: 'A seguir',
+    marker: 'border-[#E7E2D9] bg-[#FBFAF7] text-[#766D60]',
+    status: 'text-[#696257]',
+    line: 'bg-[#DED8CD]',
+  },
+} as const
+
+function getStepAppearance(index: number, currentIndex: number, projectFinished: boolean) {
+  if (index < currentIndex || (index === currentIndex && projectFinished)) return 'complete'
+  if (index === currentIndex) return 'active'
+  return index === currentIndex + 1 ? 'next' : 'upcoming'
+}
+
+function getRoomStepAppearance(index: number, count: number, highlight: number | null, finalIndex: number) {
+  if (count > 0 && index === finalIndex) return 'complete'
+  if (index === highlight) return 'active'
+  return count > 0 ? 'occupied' : 'upcoming'
+}
+
+function roomCount(count: number) {
+  return `${count} ${count === 1 ? 'ambiente' : 'ambientes'}`
+}
 
 function safeStage(value: string): ProductionStage {
   return PRODUCTION_STAGE_FLOW.includes(value as ProductionStage)
@@ -117,17 +163,53 @@ export default async function ProjectTrackingPage({ params }: { params: Promise<
   const project = access.project
   const stage = safeStage(project.stage)
   const stageIndex = PRODUCTION_STAGE_FLOW.indexOf(stage)
-  const completedEnvironments = project.environments.filter((environment) => (
-    environment.status === 'COMPLETED' || environment.status === 'INSTALLED'
-  )).length
+  const projectFinished = stage === 'COMPLETED'
+  const roomProgress = summarizePublicProjectProgress(project.environments, stage)
+  const showRoomProgress = roomProgress.differsFromProject
+  const majority = showRoomProgress ? roomProgress.majority : null
+  const nextStage = showRoomProgress ? undefined : PRODUCTION_STAGE_FLOW[stageIndex + 1]
+  const completedEnvironments = roomProgress.stageCounts.COMPLETED ?? 0
   const deadline = project.deliveryDeadlineDate || project.estimatedEndDate
   const installation = project.installationSchedules[0]
   const warrantyEnd = warrantyDeadline(project)
   const lastUpdated = new Date(Math.max(project.updatedAt.getTime(), ...project.environments.map(environment => environment.updatedAt.getTime())))
   const forecast = deliveryForecastMonthLabel(project.deliveryForecastMonth) || (deadline ? formatDateOnly(deadline) : 'A confirmar')
-  const currentPhase = phases.findIndex(phase => stageIndex <= PRODUCTION_STAGE_FLOW.indexOf(phase.lastStage))
-  const phase = phases[currentPhase]
+  const projectPhase = getPublicProjectPhaseIndex(stage)
+  const highlightedPhase = showRoomProgress ? majority?.phaseIndex ?? null : projectPhase
+  const highlightedStep = showRoomProgress
+    ? (majority?.exactStage ? PRODUCTION_STAGE_FLOW.indexOf(majority.exactStage) : null)
+    : stageIndex
+  const phase = phases[(projectFinished ? projectPhase : highlightedPhase) ?? projectPhase]
   const PhaseIcon = phase.icon
+  let summaryLabel = 'Etapa atual'
+  let summaryTitle = projectFinished ? 'Projeto concluído' : PRODUCTION_STAGE_LABELS[stage]
+  let summaryDescription = PRODUCTION_STAGE_DESCRIPTIONS[stage]
+
+  if (showRoomProgress && !projectFinished) {
+    summaryLabel = 'Andamento dos ambientes'
+    summaryTitle = 'Ambientes em fases diferentes'
+    summaryDescription = 'Confira quantos ambientes estão em cada fase.'
+
+    if (majority) {
+      const hasExactMajority = majority.exactStage !== null
+      const inPhaseMajority = majority.inPhase * 2 > roomProgress.total
+      const count = hasExactMajority ? majority.exactCount : inPhaseMajority ? majority.inPhase : majority.count
+      const total = `${count} de ${roomCount(roomProgress.total)}`
+      summaryLabel = count < roomProgress.total ? 'Avanço da maioria' : 'Andamento dos ambientes'
+      if (majority.exactStage === 'COMPLETED') {
+        summaryTitle = 'Ambientes concluídos'
+      } else {
+        summaryTitle = majority.exactStage ? PRODUCTION_STAGE_LABELS[majority.exactStage] : phase.label
+      }
+      if (hasExactMajority) {
+        summaryDescription = `${total} nesta etapa.`
+      } else if (inPhaseMajority) {
+        summaryDescription = `${total} nesta fase.`
+      } else {
+        summaryDescription = `${total} já chegaram a esta fase.`
+      }
+    }
+  }
 
   return (
     <main className="min-h-screen bg-[#F7F5F0] text-[#24231E]">
@@ -156,11 +238,11 @@ export default async function ProjectTrackingPage({ params }: { params: Promise<
                   <PhaseIcon size={19} aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FFBD8E]">Etapa atual</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FFBD8E]">{summaryLabel}</p>
                   <h2 className="mt-1 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
-                    {stage === 'COMPLETED' ? 'Projeto concluído' : PRODUCTION_STAGE_LABELS[stage]}
+                    {summaryTitle}
                   </h2>
-                  <p className="mt-1.5 max-w-md text-sm leading-5 text-[#DBD5CB]">{PRODUCTION_STAGE_DESCRIPTIONS[stage]}</p>
+                  <p className="mt-1.5 max-w-md text-sm leading-5 text-[#DBD5CB]">{summaryDescription}</p>
                 </div>
               </div>
             </div>
@@ -192,30 +274,79 @@ export default async function ProjectTrackingPage({ params }: { params: Promise<
             <h2 id="andamento-titulo" className="text-xl font-semibold tracking-tight">Andamento geral</h2>
             <p className="text-xs text-[#69645B]">Atualizado em {formatDateOnly(lastUpdated)}</p>
           </div>
-          <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-label="Fases do pedido">
+          <ul className="mt-5 grid sm:grid-cols-4" aria-label="Fases do pedido">
             {phases.map((phase, index) => {
               const Icon = phase.icon
-              const previous = index < currentPhase
-              const current = index === currentPhase
-              const finished = previous || (current && stage === 'COMPLETED')
+              const count = roomProgress.phaseCounts[index] ?? 0
+              const state = showRoomProgress
+                ? getRoomStepAppearance(index, count, highlightedPhase, phases.length - 1)
+                : getStepAppearance(index, projectPhase, projectFinished)
+              const appearance = stepAppearance[state]
               return (
-                <li key={phase.label} aria-current={current ? 'step' : undefined} className={`rounded-xl border p-3 sm:p-4 ${current ? 'border-[#E8B28B] bg-[#FFF2E6]' : 'border-[#E9E5DC] bg-[#FCFBF8]'}`}>
-                  <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${current ? 'text-[#9A4616]' : finished ? 'text-[#456038]' : 'text-[#6D665C]'}`}>
-                    {finished ? <Check size={17} aria-hidden="true" /> : <Icon size={17} aria-hidden="true" />}
-                    <span className="text-xs font-medium">{finished ? 'Finalizada' : current ? 'Agora' : 'A seguir'}</span>
+                <li key={phase.label} aria-current={index === highlightedPhase ? 'step' : undefined} className="relative flex min-w-0 items-start gap-3 pb-3 last:pb-0 sm:block sm:pb-0 sm:pr-3 sm:last:pr-0">
+                  {index < phases.length - 1 ? (
+                    <span aria-hidden="true" className={`absolute bottom-0 left-[19px] top-10 w-0.5 sm:bottom-auto sm:left-12 sm:right-2 sm:top-[19px] sm:h-0.5 sm:w-auto ${appearance.line}`} />
+                  ) : null}
+                  <span aria-hidden="true" className={`relative grid size-10 shrink-0 place-items-center rounded-full border ${appearance.marker}`}>
+                    {state === 'complete' ? <Check size={18} /> : <Icon size={18} />}
+                  </span>
+                  <div className={`min-w-0 flex-1 rounded-xl px-3 py-2 sm:mt-2 sm:px-2.5 ${state === 'active' ? 'bg-[#FFF1E5]' : ''}`}>
+                    <p className="text-sm font-semibold leading-snug">{phase.label}</p>
+                    <p className={`mt-0.5 text-xs font-medium ${appearance.status}`}>
+                      {showRoomProgress ? roomCount(count) : state === 'next' ? 'Próxima fase' : appearance.label}
+                    </p>
                   </div>
-                  <p className="mt-2 text-sm font-semibold leading-snug">{phase.label}</p>
                 </li>
               )
             })}
           </ul>
-          <details className="group mt-4 border-t border-[#ECE9E2] pt-1">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-2 text-sm font-semibold text-[#424C38] focus-visible:outline-offset-4 [&::-webkit-details-marker]:hidden">Ver todas as etapas<ChevronDown size={17} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" /></summary>
-            <ol className="mt-3 grid gap-x-6 pb-2 sm:grid-cols-2">
+          {showRoomProgress && roomProgress.untracked > 0 ? (
+            <p className="mt-3 text-xs text-[#696257]">
+              {roomCount(roomProgress.untracked)} com {roomProgress.untracked === 1 ? 'etapa a definir' : 'etapas a definir'}
+            </p>
+          ) : null}
+          <details className="group mt-5 rounded-2xl border border-[#EAE5DC] bg-[#FCFAF6]">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-3 py-3 text-sm font-semibold text-[#3E342A] hover:bg-[#F6F1E8] focus-visible:outline-offset-4 sm:px-4 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0">
+                <span className="block">Ver todas as etapas</span>
+                {nextStage ? (
+                  <span className="mt-1 block text-xs font-normal text-[#655C51]">
+                    Próxima etapa · <strong className="font-semibold">{PRODUCTION_STAGE_LABELS[nextStage]}</strong>
+                  </span>
+                ) : showRoomProgress ? (
+                  <span className="mt-1 block text-xs font-normal text-[#655C51]">Ambientes por etapa</span>
+                ) : null}
+              </span>
+              <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[#EAE5DC] bg-white">
+                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+              </span>
+            </summary>
+            <ol aria-label="Etapas detalhadas" className="mx-3 border-t border-[#EAE5DC] py-3 sm:mx-4">
               {PRODUCTION_STAGE_FLOW.map((flowStage, index) => {
-                const previous = index < stageIndex
-                const current = index === stageIndex
-                return <li key={flowStage} aria-current={current ? 'step' : undefined} className={`flex items-center gap-3 border-b border-[#EFEEE8] py-3 text-xs ${current ? 'font-bold text-[#AE4905]' : previous ? 'text-[#587443]' : 'text-[#6F7866]'}`}><span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[10px] font-semibold tabular-nums ${current ? 'bg-[#FF7B24] text-[#1C211B]' : previous ? 'bg-[#EDF3E7] text-[#587443]' : 'bg-[#F0F1EC] text-[#78816F]'}`}>{previous || (current && stage === 'COMPLETED') ? <Check size={13} /> : String(index + 1).padStart(2, '0')}</span><span>{PRODUCTION_STAGE_LABELS[flowStage]}</span>{current ? <span className="ml-auto rounded-full bg-[#FFF0E2] px-2 py-1 text-[10px] font-medium">Atual</span> : null}</li>
+                const count = roomProgress.stageCounts[flowStage] ?? 0
+                const state = showRoomProgress
+                  ? getRoomStepAppearance(index, count, highlightedStep, PRODUCTION_STAGE_FLOW.length - 1)
+                  : getStepAppearance(index, stageIndex, projectFinished)
+                const appearance = stepAppearance[state]
+                const showStatus = showRoomProgress
+                  ? count > 0
+                  : state === 'active' || state === 'next' || (projectFinished && index === stageIndex)
+                return (
+                  <li key={flowStage} aria-current={index === highlightedStep ? 'step' : undefined} className="relative flex min-w-0 items-start gap-2.5 py-1">
+                    {index < PRODUCTION_STAGE_FLOW.length - 1 ? (
+                      <span aria-hidden="true" className={`absolute left-[13px] top-8 -bottom-1 w-0.5 ${appearance.line}`} />
+                    ) : null}
+                    <span aria-hidden="true" className={`relative grid size-7 shrink-0 place-items-center rounded-full border ${appearance.marker}`}>
+                      {state === 'complete' ? <Check size={14} /> : <span className={`size-2 rounded-full border border-current ${state === 'active' ? 'bg-current' : ''}`} />}
+                    </span>
+                    <div className={`flex min-h-7 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-sm sm:px-3 ${state === 'active' ? 'bg-[#FFE6D4] font-semibold text-[#65301A]' : 'text-[#4F463B]'}`}>
+                      <span>{PRODUCTION_STAGE_LABELS[flowStage]}</span>
+                      <span className={showStatus ? `text-xs font-semibold ${appearance.status}` : 'sr-only'}>
+                        {showRoomProgress ? roomCount(count) : state === 'active' ? 'Atual' : appearance.label}
+                      </span>
+                    </div>
+                  </li>
+                )
               })}
             </ol>
           </details>
