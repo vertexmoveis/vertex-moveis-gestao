@@ -4,7 +4,7 @@ import { ExternalLink, FileText } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { ContractAcceptanceActions } from '@/components/contracts/contract-acceptance-actions'
 import { prisma } from '@/lib/db'
-import { hashProjectContractToken, parseProjectContractSnapshot } from '@/lib/project-contracts'
+import { hashProjectContractToken, parseProjectContractSnapshot, publicContractProjectScope } from '@/lib/project-contracts'
 import { isValidPublicToken } from '@/lib/public-access'
 
 export const dynamic = 'force-dynamic'
@@ -62,7 +62,7 @@ export default async function PublicContractPage({
   if (!isValidPublicToken(token)) notFound()
 
   const contract = await prisma.projectContract.findUnique({
-    where: { tokenHash: hashProjectContractToken(token) },
+    where: { tokenHash: hashProjectContractToken(token), ...publicContractProjectScope },
   })
   if (!contract) notFound()
 

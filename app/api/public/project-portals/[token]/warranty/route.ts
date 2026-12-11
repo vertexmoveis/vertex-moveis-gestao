@@ -77,7 +77,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     select: { id: true },
   })
   if (duplicate) {
-    return NextResponse.json({ success: true, message: 'Este pedido já foi recebido pela Vertex.' })
+    return NextResponse.json({
+      success: true,
+      ticketId: duplicate.id,
+      projectId: project.id,
+      message: 'Este pedido já foi recebido pela Vertex.',
+    })
   }
 
   const ticket = await prisma.$transaction(async (tx) => {

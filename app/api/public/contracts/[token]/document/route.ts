@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { hashProjectContractToken, parseProjectContractSnapshot } from '@/lib/project-contracts'
+import { hashProjectContractToken, parseProjectContractSnapshot, publicContractProjectScope } from '@/lib/project-contracts'
 import { renderProjectContractPdf } from '@/lib/project-contract-pdf'
 import { isValidPublicToken, publicRateLimitKey } from '@/lib/public-access'
 import { getClientIp, serverError, serviceUnavailable } from '@/lib/security'
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   if (!limited.allowed) return NextResponse.json({ error: 'Tente novamente em alguns instantes.' }, { status: 429 })
 
   const contract = await prisma.projectContract.findUnique({
-    where: { tokenHash: hashProjectContractToken(token) },
+    where: { tokenHash: hashProjectContractToken(token), ...publicContractProjectScope },
     include: { signatureRecordedBy: { select: { name: true } } },
   })
   if (!contract) return NextResponse.json({ error: 'Contrato não encontrado.' }, { status: 404 })
