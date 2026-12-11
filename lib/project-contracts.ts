@@ -5,6 +5,7 @@ import {
   createHmac,
   randomBytes,
 } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import { moneyValue, type NumericValue } from './money'
 import type { ContractSourceDocument } from './contract-source-document'
 import {
@@ -15,6 +16,10 @@ import {
 } from './quotes'
 
 const PROJECT_CONTRACT_SNAPSHOT_VERSION = 1
+
+export const publicContractProjectScope = {
+  OR: [{ projectId: null }, { project: { is: { archivedAt: null } } }],
+} satisfies Prisma.ProjectContractWhereInput
 
 export const PROJECT_CONTRACT_SIGNATURE_METHODS = ['DIGITAL', 'IN_PERSON'] as const
 export type ProjectContractSignatureMethod = typeof PROJECT_CONTRACT_SIGNATURE_METHODS[number]

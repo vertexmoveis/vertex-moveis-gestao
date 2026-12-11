@@ -1,6 +1,6 @@
 'use client'
 
-import { upload } from '@vercel/blob/client'
+import { put } from '@vercel/blob/client'
 import { useRef, useState } from 'react'
 import { Camera, Loader2, ShieldCheck, Star, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,6 @@ import {
   type PublicWarrantyCategory,
 } from '@/lib/project-portal-support'
 import { WARRANTY_STATUS_LABELS, type WarrantyStatus } from '@/lib/warranty'
-import { sanitizeProjectFileName } from '@/lib/project-files'
 
 type PublicTicket = {
   id: string
@@ -20,6 +19,8 @@ type PublicTicket = {
   openedAt: string
   resolution: string | null
 }
+
+type PendingPhoto = { ticketId: string; authorization: string; expiresAt: number }
 
 export function PublicProjectSupport({
   token,
@@ -37,6 +38,7 @@ export function PublicProjectSupport({
   satisfactionRating: number | null
 }) {
   const photoInputRef = useRef<HTMLInputElement>(null)
+  const pendingPhotos = useRef(new WeakMap<File, PendingPhoto>())
   const [category, setCategory] = useState<PublicWarrantyCategory>('DOOR_DRAWER')
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState('')
@@ -45,46 +47,68 @@ export function PublicProjectSupport({
   const [rating, setRating] = useState(satisfactionRating || 0)
   const [ratingComment, setRatingComment] = useState('')
 
+  const attachPhoto = async (ticketId: string, photo: File) => {
+    const endpoint = `/api/public/project-portals/${token}/warranty/files`
+    let pending = pendingPhotos.current.get(photo)
+    if (!pending || pending.ticketId !== ticketId || pending.expiresAt <= Date.now()) {
+      const response = await fetch(`${endpoint}/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, name: photo.name, contentType: photo.type }),
+      })
+      const grant = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(grant.error || 'Não foi possível preparar o envio da foto.')
+
+      await put(grant.pathname, photo, { access: 'private', token: grant.uploadToken, contentType: photo.type })
+      pending = { ticketId, authorization: grant.authorization, expiresAt: grant.expiresAt }
+      pendingPhotos.current.set(photo, pending)
+    }
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ authorization: pending.authorization }),
+    })
+    if (!response.ok) {
+      if (response.status === 404) pendingPhotos.current.delete(photo)
+      const payload = await response.json().catch(() => ({}))
+      throw new Error(payload.error || 'Não foi possível confirmar a foto.')
+    }
+    pendingPhotos.current.delete(photo)
+    setPhotos(current => current.filter(item => item !== photo))
+  }
+
   const sendWarranty = async () => {
     setBusy('warranty')
     setMessage('')
-    const response = await fetch(`/api/public/project-portals/${token}/warranty`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category, description }),
-    })
-    const payload = await response.json().catch(() => ({}))
-    if (response.ok && payload.ticketId && photos.length > 0) {
-      for (const photo of photos) {
-        const blob = await upload(
-          `projects/${payload.projectId}/warranty/${payload.ticketId}/${sanitizeProjectFileName(photo.name)}`,
-          photo,
-          {
-            access: 'private',
-            contentType: photo.type,
-            handleUploadUrl: `/api/public/project-portals/${token}/warranty/files/upload`,
-            clientPayload: JSON.stringify({ ticketId: payload.ticketId, name: photo.name }),
-          },
-        )
-        const fileResponse = await fetch(`/api/public/project-portals/${token}/warranty/files`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ticketId: payload.ticketId, name: photo.name, type: blob.contentType || photo.type, url: blob.url, size: photo.size }),
-        })
-        if (!fileResponse.ok) {
-          const filePayload = await fileResponse.json().catch(() => ({}))
-          setMessage(`O pedido foi recebido, mas uma foto não foi anexada: ${filePayload.error || 'tente novamente.'}`)
-          setBusy('')
-          return
-        }
+    let ticketCreated = false
+    try {
+      const response = await fetch(`/api/public/project-portals/${token}/warranty`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category, description }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setMessage(payload.error || 'Não foi possível enviar o pedido.')
+        return
       }
-    }
-    setBusy('')
-    setMessage(payload.message || payload.error || 'Não foi possível enviar o pedido.')
-    if (response.ok) {
+      ticketCreated = true
+      if (photos.length && !payload.ticketId) throw new Error('Recarregue a página e tente novamente.')
+      for (const photo of photos) await attachPhoto(payload.ticketId, photo)
+      setMessage(payload.message || 'Pedido recebido.')
       setDescription('')
       setPhotos([])
       window.setTimeout(() => window.location.reload(), 900)
+    } catch (error) {
+      if (ticketCreated) {
+        const detail = error instanceof Error ? error.message : 'Tente novamente.'
+        setMessage(`O pedido foi recebido. Uma foto ficou pendente. ${detail}`)
+      } else {
+        setMessage('Não foi possível enviar o pedido. Tente novamente.')
+      }
+    } finally {
+      setBusy('')
     }
   }
 
@@ -142,7 +166,7 @@ export function PublicProjectSupport({
                 <Textarea label="Descreva o que aconteceu" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} className="rounded-xl border-[#E2DED7] text-base focus:ring-[#C75200] sm:text-sm" />
               </div>
               <div className="mt-4 rounded-xl border border-dashed border-[#D5CFC5] bg-white px-4 py-3">
-                <button type="button" onClick={() => photoInputRef.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-[#484D43] outline-none transition-colors hover:text-[#B84A00] focus-visible:ring-2 focus-visible:ring-[#C75200] focus-visible:ring-offset-2">
+                <button type="button" onClick={() => photoInputRef.current?.click()} disabled={busy === 'warranty'} className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-[#484D43] outline-none transition-colors hover:text-[#B84A00] focus-visible:ring-2 focus-visible:ring-[#C75200] focus-visible:ring-offset-2 disabled:opacity-50">
                   <Camera size={18} aria-hidden="true" /> Adicionar fotos ({photos.length}/3)
                 </button>
                 <input
@@ -150,6 +174,7 @@ export function PublicProjectSupport({
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
+                  disabled={busy === 'warranty'}
                   className="sr-only"
                   onChange={(event) => setPhotos(Array.from(event.target.files || []).filter((file) => file.size <= 8 * 1024 * 1024).slice(0, 3))}
                 />

@@ -6,6 +6,7 @@ import {
   hashProjectContractAcceptanceIp,
   hashProjectContractToken,
   parseProjectContractSnapshot,
+  publicContractProjectScope,
   publicProjectContractSnapshot,
 } from '@/lib/project-contracts'
 import { rateLimit, RateLimitUnavailableError } from '@/lib/rate-limit'
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   }
 
   const contract = await prisma.projectContract.findUnique({
-    where: { tokenHash: hashProjectContractToken(token) },
+    where: { tokenHash: hashProjectContractToken(token), ...publicContractProjectScope },
   })
   if (!contract) return NextResponse.json({ error: 'Contrato não encontrado.' }, { status: 404 })
   if (contract.voidedAt || contract.status === 'VOID') {
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     await prisma.$transaction(async (tx) => {
       const viewedAt = new Date()
       const updated = await tx.projectContract.updateMany({
-        where: { id: contract.id, viewedAt: null },
+        where: { id: contract.id, projectId: contract.projectId, viewedAt: null, ...publicContractProjectScope },
         data: { viewedAt },
       })
       if (updated.count === 1) {
@@ -114,7 +115,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   }
   const data = publicContract(contract)
   if (!data) return NextResponse.json({ error: 'Contrato inválido.' }, { status: 500 })
-  return NextResponse.json(data)
+  return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
@@ -140,7 +141,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const now = new Date()
   const tokenHash = hashProjectContractToken(token)
   const outcome = await prisma.$transaction(async (tx) => {
-    const contract = await tx.projectContract.findUnique({ where: { tokenHash } })
+    const contract = await tx.projectContract.findUnique({ where: { tokenHash, ...publicContractProjectScope } })
     if (!contract) return { status: 404, error: 'Contrato não encontrado.' }
     if (contract.voidedAt || contract.status === 'VOID') {
       return { status: 410, error: 'Este contrato foi cancelado. Solicite um novo link.' }
@@ -155,12 +156,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       return { status: 500, error: 'O contrato armazenado está inválido.' }
     }
 
+    if (contract.projectId) {
+      // Serialize with archival without blocking foreign-key checks for new contracts.
+      const activeProjects = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Project"
+        WHERE "id" = ${contract.projectId} AND "archivedAt" IS NULL
+        FOR NO KEY UPDATE
+      `
+      if (!activeProjects.length) return { status: 404, error: 'Contrato não encontrado.' }
+    }
+
     const result = await tx.projectContract.updateMany({
       where: {
         id: contract.id,
+        projectId: contract.projectId,
         signedAt: null,
         voidedAt: null,
         status: 'SENT',
+        ...publicContractProjectScope,
       },
       data: {
         status: 'SIGNED',

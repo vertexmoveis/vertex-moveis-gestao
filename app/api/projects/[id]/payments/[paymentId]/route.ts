@@ -28,7 +28,9 @@ export async function PATCH(
     return badRequest()
   }
 
-  const paid = typeof body === 'object' && body !== null && 'paid' in body ? Boolean(body.paid) : null
+  const paid = typeof body === 'object' && body !== null && 'paid' in body && typeof body.paid === 'boolean'
+    ? body.paid
+    : null
   const paymentMethod = typeof body === 'object' && body !== null && 'paymentMethod' in body ? body.paymentMethod : undefined
   if (paid === null) return badRequest()
   if (paid && paymentMethod !== undefined && paymentMethod !== null && !isPaymentMethod(paymentMethod)) return badRequest()
@@ -37,7 +39,14 @@ export async function PATCH(
     const updated = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${id} FOR UPDATE`
       const payment = await tx.projectPayment.findFirst({
-        where: { id: paymentId, projectId: id, project: { archivedAt: null } },
+        where: {
+          id: paymentId,
+          projectId: id,
+          project: {
+            archivedAt: null,
+            ...(auth.user.role === 'ADMIN' ? {} : { managerId: auth.user.id }),
+          },
+        },
         select: { id: true, type: true, receiptAllocations: { select: { id: true }, take: 1 } },
       })
       if (!payment) return null
