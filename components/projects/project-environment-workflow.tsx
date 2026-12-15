@@ -1,5 +1,8 @@
 'use client'
 
+import { CUSTOMER_SITE_PAUSE_LABEL, isEnvironmentCompleted } from '@/lib/production-pause'
+import { formatDateOnly } from '@/lib/date-only'
+
 import { useState } from 'react'
 import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -63,6 +66,13 @@ export function ProjectEnvironmentWorkflow({ projectId, environments, canWrite, 
         </div>
         {editingName === environment.id ? <form className="space-y-2" onSubmit={event => { event.preventDefault(); void update(environment, { name: draftName.trim() }) }}><label className="block text-xs">Nome do ambiente<input value={draftName} onChange={event => setDraftName(event.target.value)} maxLength={120} className="mt-1 h-10 w-full rounded-md border px-2 text-sm" /></label><div className="flex gap-2"><button type="submit" disabled={!draftName.trim() || pending.has(environment.id)} className="text-xs font-semibold text-orange-700">Salvar nome</button><button type="button" onClick={() => setEditingName(null)} className="text-xs">Cancelar</button></div></form> : null}
         <span className={`inline-block max-w-full rounded-md px-2 py-1 text-xs font-semibold ${environmentWorkflowTone(environment)}`}>{environmentWorkflowLabel(environment)}</span>
+        {environment.productionPause && !isEnvironmentCompleted(environment.status) ? (
+          <div className="rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900">
+            <p className="font-semibold">{CUSTOMER_SITE_PAUSE_LABEL}</p>
+            {environment.productionPause.note ? <p className="break-words">{environment.productionPause.note}</p> : null}
+            {environment.productionPause.reviewDate ? <p>Confirmar liberação em {formatDateOnly(environment.productionPause.reviewDate)}</p> : null}
+          </div>
+        ) : null}
         {canWrite ? <label className="block text-xs text-[#666]">Etapa de {environment.name}<select aria-label={`Etapa de ${environment.name}`} value={stage || ''} disabled={pending.has(environment.id)} onChange={event => void update(environment, { workflowStage: event.target.value as ProductionStage })} className="mt-1 block h-10 w-full rounded-md border border-[#DDD] bg-white px-2 text-sm">
           <option value="" disabled>Escolha a etapa deste ambiente</option>
           {PRODUCTION_STAGE_FLOW.map(value => <option key={value} value={value}>{PRODUCTION_STAGE_LABELS[value]}</option>)}

@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/db'
+import { customerSiteReviewDueWhere, teamProductionWhere } from '@/lib/production-pause'
 import { addBusinessDays } from '@/lib/business-days'
 import { unstable_cache } from 'next/cache'
-import { dateOnlyKeyInTimeZone, endOfDateInTimeZone, startOfDateInTimeZone } from '@/lib/date-only'
+import { dateOnlyKeyInTimeZone, endOfDateInTimeZone, startOfDateInTimeZone, toDateOnlyUtc } from '@/lib/date-only'
 import { COMPANY_PROFILE_ID, DEFAULT_COMPANY_PROFILE } from '@/lib/company-profile'
 
 export type AlertTone = 'danger' | 'warning' | 'info'
@@ -74,6 +75,7 @@ async function getAppAlertsUncached(user: AlertUser): Promise<AppAlert[]> {
     overduePayments,
     dueSoonPayments,
     delayedProjects,
+    customerSiteReviews,
     startReminders,
     deliverySoon,
     quotesWaitingApproval,
@@ -99,12 +101,17 @@ async function getAppAlertsUncached(user: AlertUser): Promise<AppAlert[]> {
     prisma.project.count({
       where: {
         ...projectScope,
+        ...teamProductionWhere,
         status: 'DELAYED',
       },
     }),
     prisma.project.count({
+      where: { ...projectScope, ...customerSiteReviewDueWhere(toDateOnlyUtc(dateOnlyKeyInTimeZone(new Date())) ?? todayEnd) },
+    }),
+    prisma.project.count({
       where: {
         ...projectScope,
+        ...teamProductionWhere,
         stage: 'PENDING_START',
         approvalDate: { not: null },
         productionStartReminderDate: { lte: todayEnd },
@@ -211,6 +218,14 @@ async function getAppAlertsUncached(user: AlertUser): Promise<AppAlert[]> {
       href: '/dashboard/projects?status=DELAYED',
       count: delayedProjects,
       tone: 'danger',
+    },
+    {
+      id: 'customer-site-review',
+      title: 'Confirmar liberação de obra',
+      body: `${customerSiteReviews} ${plural(customerSiteReviews, 'projeto com confirmação pendente', 'projetos com confirmação pendente')}.`,
+      href: '/dashboard/production?atencao=obra',
+      count: customerSiteReviews,
+      tone: 'info',
     },
     {
       id: 'start-reminders',

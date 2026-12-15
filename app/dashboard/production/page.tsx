@@ -9,6 +9,7 @@ import { optionalMoneyValue } from '@/lib/money'
 import { COMPANY_PROFILE_ID, DEFAULT_COMPANY_PROFILE } from '@/lib/company-profile'
 import { getProductionCapacityWeeks } from '@/lib/production-capacity'
 import { toDateOnlyUtc } from '@/lib/date-only'
+import { productionPauseFields, serializeProductionPause } from '@/lib/production-pause'
 
 type DashboardUser = { id?: string; role?: string }
 
@@ -62,6 +63,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       internalNotes: false,
       productionBlockedAt: true,
       productionBlockReason: true,
+      ...productionPauseFields,
       stageDeadlineDate: true,
       _count: {
         select: {
@@ -69,7 +71,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
         },
       },
       environments: {
-        select: { id: true, name: true, status: true, workflowStage: true, position: true, notes: true, startedAt: true, completedAt: true },
+        select: { id: true, name: true, status: true, workflowStage: true, position: true, notes: true, startedAt: true, completedAt: true, ...productionPauseFields },
         orderBy: { position: 'asc' },
       },
       createdAt: true,
@@ -81,11 +83,12 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
 
   return {
     limited: projects.length > PRODUCTION_PROJECT_LIMIT,
-    projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map((p) => ({
+    projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map(({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, ...p }) => ({
     ...p,
     internalNotes: null,
     productionBlockedAt: p.productionBlockedAt?.toISOString() || null,
     productionBlockReason: p.productionBlockReason,
+    productionPause: serializeProductionPause({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate }),
     stageDeadlineDate: p.stageDeadlineDate?.toISOString() || null,
     pendingMaterialCount: p._count.materials,
     value: isAdmin ? optionalMoneyValue(p.value) : null,
@@ -159,13 +162,14 @@ async function getCapacity(user: DashboardUser, referenceDate: Date) {
   )
 }
 
-export default async function ProductionPage() {
+export default async function ProductionPage({ searchParams }: { searchParams: Promise<{ atencao?: string }> }) {
   const session = await getServerSession(authOptions)
   const user = (session?.user as DashboardUser | undefined) || {}
   const referenceDate = new Date()
-  const [production, capacityWeeks] = await Promise.all([
+  const [production, capacityWeeks, filters] = await Promise.all([
     getProjects(user),
     getCapacity(user, referenceDate),
+    searchParams,
   ])
   const projects = production.projects
 
@@ -186,9 +190,12 @@ export default async function ProductionPage() {
           </div>
         ) : null}
         <KanbanBoard
+          key={filters.atencao === 'obra' ? 'aguardando-obra' : 'todos'}
           initialProjects={projects}
           referenceDate={referenceDate.toISOString()}
           capacityWeeks={capacityWeeks}
+          initialAttentionFilter={filters.atencao === 'obra' ? 'CUSTOMER_SITE' : 'ALL'}
+          canManageCustomerSitePause={user.role === 'ADMIN' || user.role === 'MANAGER'}
         />
       </div>
     </div>

@@ -17,6 +17,7 @@ import {
   PRODUCTION_STAGE_LABELS,
   PRODUCTION_STAGE_STATUS,
   type ProjectData,
+  type ProjectEnvironmentData,
 } from '../types'
 import { projectPatchSchema } from '../lib/schemas'
 
@@ -69,6 +70,40 @@ function project(overrides: Partial<ProjectData> = {}): ProjectData {
 }
 
 const now = new Date(2026, 6, 28, 9)
+
+test('o último ambiente pendente em pausa por obra sai do atraso interno sem alterar o prazo original', () => {
+  const deadline = '2026-07-27'
+  const pause = { since: '2026-07-28T12:00:00.000Z', note: 'Aguardando obra', reviewDate: null }
+  const paused: ProjectEnvironmentData = {
+    id: 'environment-1', name: 'Cozinha', position: 1, status: 'PENDING', notes: null,
+    startedAt: null, completedAt: null, productionPause: pause, mdfSpecifications: [],
+  }
+  const finished = { ...paused, id: 'environment-2', status: 'INSTALLED' as const, productionPause: null }
+  const item = project({ stageDeadlineDate: deadline, environments: [paused, finished] })
+  const state = getProductionProjectState(item, now)
+  assert.equal(state.teamPaused, true)
+  assert.equal(state.deadline, deadline)
+  assert.equal(productionDeadlineLabel(state), 'Prazo em pausa')
+  assert.equal(matchesProductionAttention(item, 'CUSTOMER_SITE', now), true)
+  assert.equal(matchesProductionAttention(item, 'OVERDUE', now), false)
+
+  const otherOpen = { ...finished, status: 'IN_PROGRESS' as const }
+  const partiallyPaused = getProductionProjectState({ ...item, environments: [paused, otherOpen] }, now)
+  assert.equal(partiallyPaused.overdue, true)
+  assert.equal(partiallyPaused.hasCustomerSitePause, true)
+  assert.equal(getProductionProjectState({ ...item, environments: [{ ...paused, productionPause: null }, finished] }, now).overdue, true)
+})
+
+test('uma pausa do projeto também cobre registros sem ambientes e mantém bloqueios internos separados', () => {
+  const productionPause = { since: '2026-07-28T12:00:00.000Z', note: null, reviewDate: '2026-08-06' }
+  const item = project({ stageDeadlineDate: '2026-07-27', productionPause })
+  const state = getProductionProjectState(item, now)
+  assert.equal(state.teamPaused, true)
+  assert.equal(state.blocked, false)
+  assert.equal(state.overdue, false)
+  assert.equal(state.needsAttention, true)
+  assert.equal(getProductionProjectState({ ...item, stage: 'COMPLETED' }, now).hasCustomerSitePause, false)
+})
 
 test('prioriza o prazo da etapa antes da entrega geral', () => {
   const item = project({

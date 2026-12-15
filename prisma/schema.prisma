@@ -170,6 +170,9 @@ model Project {
   internalNotes                  String?
   productionBlockedAt            DateTime?
   productionBlockReason          String?
+  customerSitePausedAt           DateTime?
+  customerSitePauseNote          String?
+  customerSiteReviewDate         DateTime?              @db.Date
   stageDeadlineDate              DateTime?
   contractRequirement            String                 @default("REQUIRED")
   contractWaivedAt               DateTime?
@@ -926,6 +929,9 @@ model ProjectEnvironment {
   notes             String?
   mdfSpecifications Json      @default("[]")
   materialSheet     Json?
+  customerSitePausedAt   DateTime?
+  customerSitePauseNote  String?
+  customerSiteReviewDate DateTime? @db.Date
   startedAt         DateTime?
   completedAt       DateTime?
   createdAt         DateTime  @default(now())

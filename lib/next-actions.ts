@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { teamProductionWhere } from '@/lib/production-pause'
 import { ACTIVE_INSTALLATION_SCHEDULE_STATUSES } from '@/lib/installation-schedule'
 import { unstable_cache } from 'next/cache'
 import { dateOnlyKeyInTimeZone, startOfDateInTimeZone } from '@/lib/date-only'
@@ -141,6 +142,7 @@ async function getDashboardNextActionsUncached(user: NextActionUser, limit = 8):
         stage: 'PENDING_START',
         approvalDate: { not: null },
         productionStartReminderDate: { lte: today },
+        ...teamProductionWhere,
       },
       select: { id: true, name: true, productionStartReminderDate: true, client: { select: { name: true } } },
       orderBy: { productionStartReminderDate: 'asc' },
