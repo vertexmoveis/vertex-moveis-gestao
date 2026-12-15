@@ -3,7 +3,7 @@ import { technicalApprovalSelect } from '@/lib/technical-approval'
 import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
-import { productionPauseFields } from '@/lib/production-pause'
+import { BOLETO_PAYMENT_BLOCK_KIND, BOLETO_PAYMENT_PAUSE_LABEL, productionPauseFields } from '@/lib/production-pause'
 import { projectPatchSchema, projectUpdateSchema } from '@/lib/schemas'
 import {
   buildPaymentSchedule,
@@ -131,6 +131,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       internalNotes: auth.user.role === 'ADMIN',
       productionBlockedAt: true,
       productionBlockReason: true,
+      productionBlockKind: true,
       stageDeadlineDate: true,
       contractRequirement: true,
       contractWaivedAt: true,
@@ -697,6 +698,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         postSaleFollowUpAt: true,
         warrantyEndsAt: true,
         productionBlockedAt: true,
+        productionBlockKind: true,
         contractRequirement: true,
         contractWaivedReason: true,
         contractRevisionRequiredAt: true,
@@ -787,6 +789,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           : parsed.data.actualEndDate
     const {
       productionBlocked,
+      productionBlockKind,
       stageOverrideReason: _stageOverrideReason,
       contractRequirement,
       contractWaiverReason,
@@ -820,10 +823,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ...(productionBlocked === undefined
         ? {}
         : productionBlocked
-          ? { productionBlockedAt: existing.productionBlockedAt || new Date() }
-          : { productionBlockedAt: null, productionBlockReason: null }),
+          ? { productionBlockedAt: existing.productionBlockedAt || new Date(), productionBlockKind }
+          : { productionBlockedAt: null, productionBlockReason: null, productionBlockKind: null }),
       ...(nextStage && nextStage !== existing.stage && productionBlocked === undefined
-        ? { productionBlockedAt: null, productionBlockReason: null }
+        && existing.productionBlockKind !== BOLETO_PAYMENT_BLOCK_KIND
+        ? { productionBlockedAt: null, productionBlockReason: null, productionBlockKind: null }
         : {}),
       ...(nextStage === 'COMPLETED'
         ? {
@@ -846,6 +850,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           warrantyEndsAt: true,
           productionBlockedAt: true,
           productionBlockReason: true,
+          productionBlockKind: true,
           stageDeadlineDate: true,
           deliveryForecastMonth: true,
           contractRequirement: true,
@@ -905,7 +910,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         data: {
           userId: auth.user.id,
           projectId: id,
-          action: 'Projeto atualizado',
+          action: productionBlockKind === BOLETO_PAYMENT_BLOCK_KIND ? BOLETO_PAYMENT_PAUSE_LABEL : 'Projeto atualizado',
           details: `Status: ${updatedProject.status} | Etapa: ${PRODUCTION_STAGE_LABELS[updatedProject.stage as ProductionStage]}${stageOverrideReason ? ` | Avanço manual: ${stageOverrideReason}` : ''}${forecastChanged ? ` | Previsão: ${deliveryForecastMonthLabel(updatedProject.deliveryForecastMonth) || 'sem previsão mensal'}` : ''}`,
         },
       })
@@ -922,6 +927,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       warrantyEndsAt: project.warrantyEndsAt?.toISOString() || null,
       productionBlockedAt: project.productionBlockedAt?.toISOString() || null,
       productionBlockReason: project.productionBlockReason,
+      productionBlockKind: project.productionBlockKind,
       stageDeadlineDate: project.stageDeadlineDate?.toISOString() || null,
       deliveryForecastMonth: project.deliveryForecastMonth,
       contractRequirement: project.contractRequirement,

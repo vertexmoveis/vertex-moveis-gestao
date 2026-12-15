@@ -3,6 +3,8 @@ import { dateOnlyKey } from '@/lib/date-only'
 import type { ProductionPauseData, ProjectData } from '@/types'
 
 export const CUSTOMER_SITE_PAUSE_LABEL = 'Aguardando obra do cliente'
+export const BOLETO_PAYMENT_PAUSE_LABEL = 'Aguardando quitação dos boletos'
+export const BOLETO_PAYMENT_BLOCK_KIND = 'AWAITING_BOLETO_PAYMENT'
 export const COMPLETED_ENVIRONMENT_STATUSES = ['COMPLETED', 'INSTALLED']
 
 export const productionPauseFields = {
@@ -27,6 +29,10 @@ export function isEnvironmentCompleted(status: string) {
   return COMPLETED_ENVIRONMENT_STATUSES.includes(status)
 }
 
+export function isAwaitingBoletoPayment(project: Pick<ProjectData, 'productionBlockedAt' | 'productionBlockKind'>) {
+  return Boolean(project.productionBlockedAt) && project.productionBlockKind === BOLETO_PAYMENT_BLOCK_KIND
+}
+
 export function getCustomerSitePauseState(project: Pick<ProjectData, 'productionPause' | 'environments'>) {
   const unfinished = project.environments?.filter(environment => !isEnvironmentCompleted(environment.status)) ?? []
   const pausedEnvironments = unfinished.filter(environment => environment.productionPause)
@@ -40,6 +46,13 @@ const unfinishedEnvironment = { status: { notIn: COMPLETED_ENVIRONMENT_STATUSES 
 // A project without unfinished environments still follows its own stage deadline.
 export const teamProductionWhere = {
   customerSitePausedAt: null,
+  AND: {
+    OR: [
+      { productionBlockKind: null },
+      { productionBlockKind: { not: BOLETO_PAYMENT_BLOCK_KIND } },
+      { productionBlockedAt: null },
+    ],
+  },
   OR: [
     { environments: { none: unfinishedEnvironment } },
     { environments: { some: { ...unfinishedEnvironment, customerSitePausedAt: null } } },

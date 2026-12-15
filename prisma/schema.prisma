@@ -170,6 +170,7 @@ model Project {
   internalNotes                  String?
   productionBlockedAt            DateTime?
   productionBlockReason          String?
+  productionBlockKind            ProductionBlockKind?
   customerSitePausedAt           DateTime?
   customerSitePauseNote          String?
   customerSiteReviewDate         DateTime?              @db.Date
@@ -916,6 +917,10 @@ model QuoteApprovalOption {
   @@unique([requestId, quoteId])
   @@unique([requestId, position])
   @@index([quoteId])
+}
+
+enum ProductionBlockKind {
+  AWAITING_BOLETO_PAYMENT
 }
 
 model ProjectEnvironment {

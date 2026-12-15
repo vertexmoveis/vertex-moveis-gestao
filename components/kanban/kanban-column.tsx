@@ -2,7 +2,7 @@
 
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { AlertTriangle, HardHat, LockKeyhole } from 'lucide-react'
+import { AlertTriangle, HardHat, LockKeyhole, ReceiptText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { KanbanCard } from './kanban-card'
 import { PRODUCTION_STAGE_DESCRIPTIONS, type ProductionStage, type ProjectData } from '@/types'
@@ -16,6 +16,7 @@ interface KanbanColumnProps {
   overdueCount: number
   blockedCount: number
   customerSiteCount: number
+  boletoPaymentCount: number
   pendingIds: Set<string>
   onMove: (project: ProjectData, direction: -1 | 1) => void
   onToggleBlock: (project: ProjectData) => void
@@ -32,6 +33,7 @@ export function KanbanColumn({
   overdueCount,
   blockedCount,
   customerSiteCount,
+  boletoPaymentCount,
   pendingIds,
   onMove,
   onToggleBlock,
@@ -49,7 +51,7 @@ export function KanbanColumn({
             <h2 className="text-[13px] font-semibold leading-5 text-[#121212]">{label}</h2>
           </div>
           <p className="mt-1 pl-4 text-[10px] leading-4 text-[#888]">{PRODUCTION_STAGE_DESCRIPTIONS[stage]}</p>
-          {overdueCount > 0 || blockedCount > 0 || customerSiteCount > 0 ? (
+          {overdueCount > 0 || blockedCount > 0 || customerSiteCount > 0 || boletoPaymentCount > 0 ? (
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-4 text-[10px] font-medium">
               {overdueCount > 0 ? (
                 <span className="flex items-center gap-1 text-red-700"><AlertTriangle size={10} /> {overdueCount} atrasado{overdueCount === 1 ? '' : 's'}</span>
@@ -59,6 +61,9 @@ export function KanbanColumn({
               ) : null}
               {customerSiteCount > 0 ? (
                 <span className="flex items-center gap-1 text-sky-800"><HardHat size={11} aria-hidden="true" /> {customerSiteCount} aguardando obra</span>
+              ) : null}
+              {boletoPaymentCount > 0 ? (
+                <span className="flex items-center gap-1 text-sky-800"><ReceiptText size={11} aria-hidden="true" /> {boletoPaymentCount} aguardando boletos</span>
               ) : null}
             </div>
           ) : null}

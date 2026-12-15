@@ -14,6 +14,7 @@ import {
 import {
   AlertTriangle,
   CalendarClock,
+  ReceiptText,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -42,6 +43,7 @@ import { ProductionList } from './production-list'
 import { ProductionPauseDialog } from './production-pause-dialog'
 import { ProductionCapacity } from '@/components/production/production-capacity'
 import { cn } from '@/lib/utils'
+import { BOLETO_PAYMENT_BLOCK_KIND, BOLETO_PAYMENT_PAUSE_LABEL, isAwaitingBoletoPayment } from '@/lib/production-pause'
 import type { ProductionCapacityWeek } from '@/lib/production-capacity'
 import {
   compareProductionProjects,
@@ -86,12 +88,13 @@ type ProjectPatch = {
   status?: ProjectStatus
   productionBlocked?: boolean
   productionBlockReason?: string | null
+  productionBlockKind?: ProjectData['productionBlockKind']
   stageDeadlineDate?: string | null
 }
 
 type ActionDialog =
   | { type: 'MOVE'; project: ProjectData; targetStage: ProductionStage }
-  | { type: 'BLOCK'; project: ProjectData; reason: string }
+  | { type: 'BLOCK'; project: ProjectData; reason: string; kind: ProjectData['productionBlockKind'] }
   | { type: 'DEADLINE'; project: ProjectData; deadline: string }
 
 type Notice = { type: 'success' | 'error'; text: string } | null
@@ -130,9 +133,10 @@ function optimisticProject(project: ProjectData, patch: ProjectPatch) {
   if (patch.stage) {
     next.stage = normalizeProductionStage(patch.stage)
     next.status = patch.status || PRODUCTION_STAGE_STATUS[next.stage]
-    if (next.stage !== normalizeProductionStage(project.stage) && patch.productionBlocked === undefined) {
+    if (next.stage !== normalizeProductionStage(project.stage) && patch.productionBlocked === undefined && !isAwaitingBoletoPayment(project)) {
       next.productionBlockedAt = null
       next.productionBlockReason = null
+      next.productionBlockKind = null
     }
   } else if (patch.status) {
     next.status = patch.status
@@ -141,6 +145,9 @@ function optimisticProject(project: ProjectData, patch: ProjectPatch) {
   if (patch.productionBlocked !== undefined) {
     next.productionBlockedAt = patch.productionBlocked ? project.productionBlockedAt || new Date().toISOString() : null
     next.productionBlockReason = patch.productionBlocked ? patch.productionBlockReason || null : null
+    next.productionBlockKind = patch.productionBlocked
+      ? patch.productionBlockKind === undefined ? project.productionBlockKind : patch.productionBlockKind
+      : null
   }
   if (patch.stageDeadlineDate !== undefined) {
     next.stageDeadlineDate = patch.stageDeadlineDate
@@ -219,11 +226,12 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
         if (state.overdue) result.overdue += 1
         if (state.blocked) result.blocked += 1
         if (state.hasCustomerSitePause) result.customerSite += 1
+        if (state.awaitingBoletoPayment) result.boletoPayment += 1
         if (state.dueSoon) result.dueSoon += 1
         if (state.noDeadline) result.noDeadline += 1
         return result
       },
-      { overdue: 0, blocked: 0, customerSite: 0, dueSoon: 0, noDeadline: 0 },
+      { overdue: 0, blocked: 0, customerSite: 0, boletoPayment: 0, dueSoon: 0, noDeadline: 0 },
     )
   }, [baseFilteredProjects, today])
 
@@ -311,6 +319,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
               status: payload.status || project.status,
               productionBlockedAt: payload.productionBlockedAt,
               productionBlockReason: payload.productionBlockReason,
+              productionBlockKind: payload.productionBlockKind,
               stageDeadlineDate: payload.stageDeadlineDate,
               actualEndDate: payload.actualEndDate || project.actualEndDate,
             }
@@ -356,16 +365,13 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
 
   const handleToggleBlock = useCallback((project: ProjectData) => {
     const latest = projects.find((item) => item.id === project.id) || project
-    if (latest.productionBlockedAt) {
-      void persistProjectPatch(
-        latest,
-        { productionBlocked: false, productionBlockReason: null },
-        `Produção de ${latest.name} desbloqueada.`,
-      )
-      return
-    }
-    setDialog({ type: 'BLOCK', project: latest, reason: '' })
-  }, [persistProjectPatch, projects])
+    setDialog({
+      type: 'BLOCK',
+      project: latest,
+      reason: latest.productionBlockReason === BOLETO_PAYMENT_PAUSE_LABEL ? '' : latest.productionBlockReason ?? '',
+      kind: latest.productionBlockKind ?? null,
+    })
+  }, [projects])
 
   const handleEditDeadline = useCallback((project: ProjectData) => {
     const latest = projects.find((item) => item.id === project.id) || project
@@ -475,14 +481,16 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
       return
     }
     if (dialog.type === 'BLOCK') {
-      const reason = dialog.reason.trim()
+      const reason = dialog.reason.trim() || (dialog.kind === BOLETO_PAYMENT_BLOCK_KIND ? BOLETO_PAYMENT_PAUSE_LABEL : '')
       if (!reason) return
       const { project } = dialog
       setDialog(null)
       void persistProjectPatch(
         project,
-        { productionBlocked: true, productionBlockReason: reason },
-        `Bloqueio registrado em ${project.name}.`,
+        { productionBlocked: true, productionBlockReason: reason, productionBlockKind: dialog.kind },
+        dialog.kind === BOLETO_PAYMENT_BLOCK_KIND
+          ? `Pausa por quitação registrada em ${project.name}.`
+          : `Bloqueio registrado em ${project.name}.`,
       )
       return
     }
@@ -556,6 +564,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                     overdueCount={stageStates.filter((state) => state.overdue).length}
                     blockedCount={stageStates.filter((state) => state.blocked).length}
                     customerSiteCount={stageStates.filter((state) => state.hasCustomerSitePause).length}
+                    boletoPaymentCount={stageStates.filter((state) => state.awaitingBoletoPayment).length}
                     pendingIds={pendingIds}
                     onMove={handleMove}
                     onToggleBlock={handleToggleBlock}
@@ -699,7 +708,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
       </div>
 
       {summaryOpen ? <div className="shrink-0 space-y-3">
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
           <MetricButton
             label="Atrasados"
             value={stats.overdue}
@@ -723,6 +732,14 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             active={attentionFilter === 'CUSTOMER_SITE'}
             tone="blue"
             onClick={() => setMetricFilter('CUSTOMER_SITE')}
+          />
+          <MetricButton
+            label="Aguardando boletos"
+            value={stats.boletoPayment}
+            icon={ReceiptText}
+            active={attentionFilter === 'BOLETO_PAYMENT'}
+            tone="blue"
+            onClick={() => setMetricFilter('BOLETO_PAYMENT')}
           />
           <MetricButton
             label="Próximos 7 dias"
@@ -809,7 +826,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                 {dialog.type === 'MOVE'
                   ? 'Confirmar mudança de etapa'
                   : dialog.type === 'BLOCK'
-                    ? 'Registrar bloqueio'
+                    ? dialog.project.productionBlockedAt ? 'Gerenciar pendência' : 'Registrar pendência'
                     : 'Prazo da etapa'}
               </h2>
               <button type="button" onClick={() => setDialog(null)} aria-label="Fechar" className="flex h-8 w-8 items-center justify-center hover:bg-[#F5F5F5]">
@@ -827,18 +844,31 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
               ) : null}
 
               {dialog.type === 'BLOCK' ? (
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#444]">Motivo do bloqueio</span>
-                  <textarea
-                    value={dialog.reason}
-                    onChange={(event) => setDialog({ ...dialog, reason: event.target.value })}
-                    rows={4}
-                    maxLength={500}
-                    autoFocus
-                    placeholder="Ex.: aguardando confirmação do cliente"
-                    className="w-full resize-none border border-[#D9D9D9] px-3 py-2 text-sm outline-none focus:border-[#FF6B00]"
-                  />
-                </label>
+                <div className="space-y-4">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-[#444]">Tipo de pendência</span>
+                    <select
+                      autoFocus
+                      value={dialog.kind ?? ''}
+                      onChange={event => setDialog({ ...dialog, kind: event.target.value === BOLETO_PAYMENT_BLOCK_KIND ? BOLETO_PAYMENT_BLOCK_KIND : null })}
+                      className="h-10 w-full rounded-md border border-[#D9D9D9] bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+                    >
+                      <option value="">Outro impedimento</option>
+                      <option value={BOLETO_PAYMENT_BLOCK_KIND}>{BOLETO_PAYMENT_PAUSE_LABEL}</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-[#444]">{dialog.kind ? 'Observação (opcional)' : 'Motivo do bloqueio'}</span>
+                    <textarea
+                      value={dialog.reason}
+                      onChange={(event) => setDialog({ ...dialog, reason: event.target.value })}
+                      rows={4}
+                      maxLength={500}
+                      placeholder={dialog.kind ? undefined : 'Ex.: aguardando confirmação do cliente'}
+                      className="w-full resize-none border border-[#D9D9D9] px-3 py-2 text-sm outline-none focus:border-[#FF6B00]"
+                    />
+                  </label>
+                </div>
               ) : null}
 
               {dialog.type === 'DEADLINE' ? (
@@ -856,17 +886,29 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-[#E8E8E8] px-5 py-3">
+              {dialog.type === 'BLOCK' && dialog.project.productionBlockedAt ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDialog(null)
+                    void persistProjectPatch(dialog.project, { productionBlocked: false }, `Produção de ${dialog.project.name} liberada.`)
+                  }}
+                  className="mr-auto text-xs font-semibold text-[#555] hover:text-[#FF6B00]"
+                >
+                  Retomar
+                </button>
+              ) : null}
               <button type="button" onClick={() => setDialog(null)} className="h-9 border border-[#D9D9D9] px-4 text-xs font-semibold text-[#555] hover:bg-[#F5F5F5]">
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={submitDialog}
-                disabled={dialog.type === 'BLOCK' && !dialog.reason.trim()}
+                disabled={dialog.type === 'BLOCK' && !dialog.kind && !dialog.reason.trim()}
                 className="flex h-9 items-center gap-2 bg-[#FF6B00] px-4 text-xs font-semibold text-white hover:bg-[#E85F00] disabled:opacity-40"
               >
                 <Check size={14} />
-                {dialog.type === 'BLOCK' ? 'Registrar' : 'Confirmar'}
+                {dialog.type === 'BLOCK' ? dialog.project.productionBlockedAt ? 'Salvar pendência' : 'Registrar' : 'Confirmar'}
               </button>
             </div>
           </div>

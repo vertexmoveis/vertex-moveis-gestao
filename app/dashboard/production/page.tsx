@@ -63,6 +63,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       internalNotes: false,
       productionBlockedAt: true,
       productionBlockReason: true,
+      productionBlockKind: true,
       ...productionPauseFields,
       stageDeadlineDate: true,
       _count: {

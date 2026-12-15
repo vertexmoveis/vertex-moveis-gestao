@@ -13,7 +13,7 @@ import {
   UnlockKeyhole,
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
-import { ProductionPauseSummary } from './production-pause-summary'
+import { BoletoPaymentPauseSummary, ProductionPauseSummary } from './production-pause-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import { cn, formatDate } from '@/lib/utils'
 import {
@@ -58,6 +58,7 @@ export function ProductionList({
       <div className="divide-y divide-[#ECECEC]">
         {projects.map((project) => {
           const attention = getProductionProjectState(project, referenceDate)
+          const hasBlock = attention.blocked || attention.awaitingBoletoPayment
           const previousStage = getAdjacentProductionStage(project.stage, -1)
           const nextStage = getAdjacentProductionStage(project.stage, 1)
           const pending = pendingIds.has(project.id)
@@ -82,6 +83,7 @@ export function ProductionList({
                 </Link>
                 <p className="truncate text-xs text-[#777]">{project.client.name}</p>
                 {attention.hasCustomerSitePause ? <div className="mt-1"><ProductionPauseSummary project={project} /></div> : null}
+                {attention.awaitingBoletoPayment ? <div className="mt-1"><BoletoPaymentPauseSummary note={project.productionBlockReason} /></div> : null}
                 {attention.blocked ? (
                   <p className="mt-1 line-clamp-1 text-[10px] font-medium text-red-700">
                     Bloqueado: {project.productionBlockReason}
@@ -151,16 +153,16 @@ export function ProductionList({
                 </button>
                 <button
                   type="button"
-                  title={attention.blocked ? 'Desbloquear produção' : 'Registrar bloqueio'}
-                  aria-label={attention.blocked ? 'Desbloquear produção' : 'Bloquear produção'}
+                  title={hasBlock ? 'Gerenciar pendência da produção' : 'Registrar pendência'}
+                  aria-label={hasBlock ? 'Gerenciar pendência da produção' : 'Bloquear produção'}
                   disabled={pending}
                   onClick={() => onToggleBlock(project)}
                   className={cn(
                     'flex h-8 w-8 items-center justify-center border border-[#E3E3E3] hover:bg-[#F5F5F5] disabled:opacity-25',
-                    attention.blocked ? 'text-red-600' : 'text-[#555]',
+                    attention.awaitingBoletoPayment ? 'text-sky-800' : attention.blocked ? 'text-red-600' : 'text-[#555]',
                   )}
                 >
-                  {attention.blocked ? <UnlockKeyhole size={14} /> : <LockKeyhole size={14} />}
+                  {hasBlock ? <UnlockKeyhole size={14} /> : <LockKeyhole size={14} />}
                 </button>
                 <button
                   type="button"
