@@ -5,7 +5,7 @@ import {
   type ProjectData,
 } from '@/types'
 import { isDeliveryForecastMonth, isDeliveryForecastMonthOverdue } from '@/lib/delivery-forecast'
-import { getCustomerSitePauseState } from '@/lib/production-pause'
+import { getCustomerSitePauseState, isAwaitingBoletoPayment } from '@/lib/production-pause'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
 const DUE_SOON_DAYS = 7
@@ -15,6 +15,7 @@ export type ProductionAttentionFilter =
   | 'OVERDUE'
   | 'BLOCKED'
   | 'CUSTOMER_SITE'
+  | 'BOLETO_PAYMENT'
   | 'DUE_SOON'
   | 'NO_DEADLINE'
 
@@ -25,6 +26,7 @@ export type ProductionDeadlineKind = 'STAGE' | 'DELIVERY'
 export type ProductionProjectState = {
   blocked: boolean
   hasCustomerSitePause: boolean
+  awaitingBoletoPayment: boolean
   teamPaused: boolean
   completed: boolean
   deadline: string | null
@@ -77,7 +79,8 @@ export function getProductionProjectState(
   const completed = normalizeProductionStage(project.stage) === 'COMPLETED'
   const pause = getCustomerSitePauseState(project)
   const hasCustomerSitePause = !completed && pause.hasPause
-  const teamPaused = !completed && pause.teamPaused
+  const awaitingBoletoPayment = !completed && isAwaitingBoletoPayment(project)
+  const teamPaused = !completed && (pause.teamPaused || awaitingBoletoPayment)
   const teamDeadlineActive = !completed && !teamPaused
   const deadlineDetails = getProductionDeadlineDetails(project)
   const deadline = deadlineDetails.deadline
@@ -92,11 +95,12 @@ export function getProductionProjectState(
     daysRemaining >= 0 &&
     daysRemaining <= DUE_SOON_DAYS
   const noDeadline = teamDeadlineActive && !deadline && !forecastMonth
-  const blocked = !completed && Boolean(project.productionBlockedAt)
+  const blocked = !completed && !awaitingBoletoPayment && Boolean(project.productionBlockedAt)
 
   return {
     blocked,
     hasCustomerSitePause,
+    awaitingBoletoPayment,
     teamPaused,
     completed,
     deadline,
@@ -105,7 +109,7 @@ export function getProductionProjectState(
     overdue,
     dueSoon,
     noDeadline,
-    needsAttention: hasCustomerSitePause || blocked || overdue || dueSoon || noDeadline,
+    needsAttention: hasCustomerSitePause || awaitingBoletoPayment || blocked || overdue || dueSoon || noDeadline,
     forecastMonth,
   }
 }
@@ -114,7 +118,7 @@ function attentionRank(state: ProductionProjectState) {
   if (state.blocked) return 0
   if (state.overdue) return 1
   if (state.dueSoon) return 2
-  if (state.hasCustomerSitePause) return 3
+  if (state.hasCustomerSitePause || state.awaitingBoletoPayment) return 3
   if (state.noDeadline) return 4
   if (state.completed) return 6
   return 5
@@ -151,6 +155,7 @@ export function matchesProductionAttention(
   if (filter === 'OVERDUE') return state.overdue
   if (filter === 'BLOCKED') return state.blocked
   if (filter === 'CUSTOMER_SITE') return state.hasCustomerSitePause
+  if (filter === 'BOLETO_PAYMENT') return state.awaitingBoletoPayment
   if (filter === 'DUE_SOON') return state.dueSoon
   return state.noDeadline
 }

@@ -20,6 +20,7 @@ import {
   type ProjectEnvironmentData,
 } from '../types'
 import { projectPatchSchema } from '../lib/schemas'
+import { BOLETO_PAYMENT_BLOCK_KIND, BOLETO_PAYMENT_PAUSE_LABEL } from '../lib/production-pause'
 
 test('previsão mensal não reutiliza o dia antigo nem inventa contagem de dias', () => {
   const monthly = project({ deliveryForecastMonth: '2027-01', deliveryDeadlineDate: '2026-12-16', estimatedEndDate: '2026-12-16' })
@@ -103,6 +104,39 @@ test('uma pausa do projeto também cobre registros sem ambientes e mantém bloqu
   assert.equal(state.overdue, false)
   assert.equal(state.needsAttention, true)
   assert.equal(getProductionProjectState({ ...item, stage: 'COMPLETED' }, now).hasCustomerSitePause, false)
+})
+
+test('quitação dos boletos pausa o prazo operacional e mantém o prazo original', () => {
+  const deadline = '2026-07-27'
+  const awaiting = project({
+    stageDeadlineDate: deadline,
+    productionBlockedAt: '2026-07-28T12:00:00.000Z',
+    productionBlockReason: BOLETO_PAYMENT_PAUSE_LABEL,
+    productionBlockKind: BOLETO_PAYMENT_BLOCK_KIND,
+  })
+  const state = getProductionProjectState(awaiting, now)
+  assert.equal(state.awaitingBoletoPayment, true)
+  assert.equal(state.overdue, false)
+  assert.equal(state.blocked, false)
+  assert.equal(state.deadline, deadline)
+  assert.equal(productionDeadlineLabel(state), 'Prazo em pausa')
+  assert.equal(matchesProductionAttention(awaiting, 'BOLETO_PAYMENT', now), true)
+  assert.equal(matchesProductionAttention(awaiting, 'CUSTOMER_SITE', now), false)
+  assert.equal(matchesProductionAttention({ ...awaiting, productionBlockedAt: null }, 'OVERDUE', now), true)
+
+  const legacy = getProductionProjectState({ ...awaiting, productionBlockKind: null }, now)
+  assert.equal(legacy.overdue, true)
+  assert.equal(legacy.blocked, true)
+  assert.equal(legacy.awaitingBoletoPayment, false)
+})
+
+test('categoria de quitação só pode ser informada com uma pausa ativa', () => {
+  const productionBlockKind = BOLETO_PAYMENT_BLOCK_KIND
+  assert.equal(projectPatchSchema.safeParse({ productionBlockKind }).success, false)
+  assert.equal(projectPatchSchema.safeParse({ productionBlocked: false, productionBlockKind }).success, false)
+  assert.equal(projectPatchSchema.safeParse({
+    productionBlocked: true, productionBlockKind, productionBlockReason: BOLETO_PAYMENT_PAUSE_LABEL,
+  }).success, true)
 })
 
 test('prioriza o prazo da etapa antes da entrega geral', () => {

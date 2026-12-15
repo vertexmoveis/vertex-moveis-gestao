@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { cn, formatDate } from '@/lib/utils'
 import { Avatar } from '@/components/ui/avatar'
-import { ProductionPauseSummary } from './production-pause-summary'
+import { BoletoPaymentPauseSummary, ProductionPauseSummary } from './production-pause-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import {
   getAdjacentProductionStage,
@@ -82,6 +82,7 @@ export function KanbanCard({
     transition,
   }
   const attention = getProductionProjectState(project, referenceDate)
+  const hasBlock = attention.blocked || attention.awaitingBoletoPayment
   const previousStage = getAdjacentProductionStage(project.stage, -1)
   const nextStage = getAdjacentProductionStage(project.stage, 1)
   const environmentSummary = project.environmentSummary || (
@@ -100,7 +101,7 @@ export function KanbanCard({
       style={style}
       className={cn(
         'select-none rounded-lg border border-[#E3E3E3] border-l-2 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-all duration-150',
-        attention.overdue ? 'border-l-red-500' : attention.hasCustomerSitePause ? 'border-l-sky-500' : attention.blocked ? 'border-l-amber-500' : 'border-l-[#E3E3E3]',
+        attention.overdue ? 'border-l-red-500' : attention.hasCustomerSitePause || attention.awaitingBoletoPayment ? 'border-l-sky-500' : attention.blocked ? 'border-l-amber-500' : 'border-l-[#E3E3E3]',
         !isPending && 'hover:border-[#CFCFCF] hover:shadow-[0_3px_10px_rgba(0,0,0,0.08)]',
         isSortableDragging && 'opacity-30',
         isDragging && 'rotate-1 shadow-xl',
@@ -139,6 +140,7 @@ export function KanbanCard({
 
         <div className="mt-2.5 space-y-1.5">
           {attention.hasCustomerSitePause ? <ProductionPauseSummary project={project} /> : null}
+          {attention.awaitingBoletoPayment ? <BoletoPaymentPauseSummary note={project.productionBlockReason} /> : null}
           {attention.blocked ? (
             <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800">
               <LockKeyhole size={11} className="shrink-0" />
@@ -249,17 +251,17 @@ export function KanbanCard({
               </button>
               <button
                 type="button"
-                aria-label={attention.blocked ? 'Desbloquear produção' : 'Bloquear produção'}
-                title={attention.blocked ? 'Desbloquear produção' : 'Registrar bloqueio'}
+                aria-label={hasBlock ? 'Gerenciar pendência da produção' : 'Bloquear produção'}
+                title={hasBlock ? 'Gerenciar pendência da produção' : 'Registrar pendência'}
                 disabled={isPending}
                 onClick={() => onToggleBlock?.(project)}
                 onPointerDown={stopPointer}
                 className={cn(
                   'flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-[#F1F1F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:opacity-25',
-                  attention.blocked ? 'text-amber-700' : 'text-[#666]',
+                  attention.awaitingBoletoPayment ? 'text-sky-800' : attention.blocked ? 'text-amber-700' : 'text-[#666]',
                 )}
               >
-                {attention.blocked ? <UnlockKeyhole size={14} /> : <LockKeyhole size={14} />}
+                {hasBlock ? <UnlockKeyhole size={14} /> : <LockKeyhole size={14} />}
               </button>
               <button
                 type="button"

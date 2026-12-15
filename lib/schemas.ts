@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOLETO_PAYMENT_BLOCK_KIND } from '@/lib/production-pause'
 import { toDateOnlyUtc } from '@/lib/date-only'
 import { isDeliveryForecastMonth } from '@/lib/delivery-forecast'
 
@@ -147,6 +148,7 @@ export const projectPatchSchema = z.object({
   actualEndDate: dateField.optional(),
   productionBlocked: z.boolean().optional(),
   productionBlockReason: nullableString(500).optional(),
+  productionBlockKind: z.literal(BOLETO_PAYMENT_BLOCK_KIND).nullable().optional(),
   stageDeadlineDate: dateField.optional(),
   deliveryForecastMonth: z.string().refine(isDeliveryForecastMonth, 'Invalid delivery forecast month').nullable().optional(),
   contractRequirement: z.enum(['REQUIRED', 'OPTIONAL_LEGACY', 'WAIVED']).optional(),
@@ -159,6 +161,10 @@ export const projectPatchSchema = z.object({
   .refine((value) => value.productionBlocked !== true || Boolean(value.productionBlockReason?.trim()), {
     message: 'Informe o motivo do bloqueio.',
     path: ['productionBlockReason'],
+  })
+  .refine((value) => value.productionBlockKind === undefined || value.productionBlocked === true, {
+    message: 'A categoria exige uma pausa ativa.',
+    path: ['productionBlockKind'],
   })
   .refine((value) => value.contractRequirement !== 'WAIVED' || Boolean(value.contractWaiverReason?.trim()), {
     message: 'Informe por que o contrato será dispensado.',
