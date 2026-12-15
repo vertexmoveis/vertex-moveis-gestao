@@ -5,6 +5,7 @@ import {
   type ProjectData,
 } from '@/types'
 import { isDeliveryForecastMonth, isDeliveryForecastMonthOverdue } from '@/lib/delivery-forecast'
+import { getCustomerSitePauseState } from '@/lib/production-pause'
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000
 const DUE_SOON_DAYS = 7
@@ -13,6 +14,7 @@ export type ProductionAttentionFilter =
   | 'ALL'
   | 'OVERDUE'
   | 'BLOCKED'
+  | 'CUSTOMER_SITE'
   | 'DUE_SOON'
   | 'NO_DEADLINE'
 
@@ -22,6 +24,8 @@ export type ProductionDeadlineKind = 'STAGE' | 'DELIVERY'
 
 export type ProductionProjectState = {
   blocked: boolean
+  hasCustomerSitePause: boolean
+  teamPaused: boolean
   completed: boolean
   deadline: string | null
   deadlineKind: ProductionDeadlineKind | null
@@ -71,23 +75,29 @@ export function getProductionProjectState(
   now = new Date(),
 ): ProductionProjectState {
   const completed = normalizeProductionStage(project.stage) === 'COMPLETED'
+  const pause = getCustomerSitePauseState(project)
+  const hasCustomerSitePause = !completed && pause.hasPause
+  const teamPaused = !completed && pause.teamPaused
+  const teamDeadlineActive = !completed && !teamPaused
   const deadlineDetails = getProductionDeadlineDetails(project)
   const deadline = deadlineDetails.deadline
   const forecastMonth = isDeliveryForecastMonth(project.deliveryForecastMonth) ? project.deliveryForecastMonth : null
   const daysRemaining = deadline
     ? Math.round((dateOnlyTimestamp(deadline) - dateOnlyTimestamp(now)) / DAY_IN_MS)
     : null
-  const overdue = !completed && (daysRemaining !== null ? daysRemaining < 0 : isDeliveryForecastMonthOverdue(forecastMonth, now))
+  const overdue = teamDeadlineActive && (daysRemaining !== null ? daysRemaining < 0 : isDeliveryForecastMonthOverdue(forecastMonth, now))
   const dueSoon =
-    !completed &&
+    teamDeadlineActive &&
     daysRemaining !== null &&
     daysRemaining >= 0 &&
     daysRemaining <= DUE_SOON_DAYS
-  const noDeadline = !completed && !deadline && !forecastMonth
+  const noDeadline = teamDeadlineActive && !deadline && !forecastMonth
   const blocked = !completed && Boolean(project.productionBlockedAt)
 
   return {
     blocked,
+    hasCustomerSitePause,
+    teamPaused,
     completed,
     deadline,
     deadlineKind: deadlineDetails.kind,
@@ -95,7 +105,7 @@ export function getProductionProjectState(
     overdue,
     dueSoon,
     noDeadline,
-    needsAttention: blocked || overdue || dueSoon || noDeadline,
+    needsAttention: hasCustomerSitePause || blocked || overdue || dueSoon || noDeadline,
     forecastMonth,
   }
 }
@@ -104,9 +114,10 @@ function attentionRank(state: ProductionProjectState) {
   if (state.blocked) return 0
   if (state.overdue) return 1
   if (state.dueSoon) return 2
-  if (state.noDeadline) return 3
-  if (state.completed) return 5
-  return 4
+  if (state.hasCustomerSitePause) return 3
+  if (state.noDeadline) return 4
+  if (state.completed) return 6
+  return 5
 }
 
 export function compareProductionProjects(
@@ -139,6 +150,7 @@ export function matchesProductionAttention(
   const state = getProductionProjectState(project, now)
   if (filter === 'OVERDUE') return state.overdue
   if (filter === 'BLOCKED') return state.blocked
+  if (filter === 'CUSTOMER_SITE') return state.hasCustomerSitePause
   if (filter === 'DUE_SOON') return state.dueSoon
   return state.noDeadline
 }
@@ -164,6 +176,7 @@ export function isProductionStageSkip(from: ProductionStage, to: ProductionStage
 
 export function productionDeadlineLabel(state: ProductionProjectState) {
   if (state.completed) return 'Concluído'
+  if (state.teamPaused) return 'Prazo em pausa'
   if (state.forecastMonth && !state.deadline) return state.overdue ? 'Mês previsto ultrapassado' : 'Dia a definir'
   if (state.daysRemaining === null) return 'Sem prazo'
   if (state.daysRemaining < 0) {

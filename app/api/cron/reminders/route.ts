@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { teamProductionWhere } from '@/lib/production-pause'
 import { runAutomatedWhatsAppReminders } from '@/lib/whatsapp-reminders'
 import { dateOnlyKeyInTimeZone, startOfDateInTimeZone } from '@/lib/date-only'
 import { reconcileClientRelationshipStages } from '@/lib/client-relationship'
@@ -70,6 +71,7 @@ export async function GET(req: NextRequest) {
           archivedAt: null,
           stage: 'PENDING_START',
           productionStartReminderDate: { lte: today },
+          ...teamProductionWhere,
         },
         take: 50,
         select: { id: true, name: true, client: { select: { name: true } } },
@@ -106,6 +108,7 @@ export async function GET(req: NextRequest) {
           archivedAt: null,
           stage: { not: 'COMPLETED' },
           stageDeadlineDate: { lte: today },
+          ...teamProductionWhere,
         },
         take: 50,
         select: { id: true, name: true, stageDeadlineDate: true, client: { select: { name: true } } },

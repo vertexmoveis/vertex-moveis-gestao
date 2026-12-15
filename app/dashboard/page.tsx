@@ -2,6 +2,7 @@ import { IntakeSummary } from '@/components/dashboard/intake-summary'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { teamProductionWhere } from '@/lib/production-pause'
 import { StatsCard } from '@/components/dashboard/stats-card'
 import { LazyStatusChart } from '@/components/dashboard/lazy-status-chart'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
@@ -57,6 +58,7 @@ async function getDashboardData(user: DashboardUser) {
     totalClients,
     negotiatingClients,
     projectGroups,
+    delayed,
     todayDeliveries,
     recentActivities,
     upcomingDeliveries,
@@ -76,6 +78,7 @@ async function getDashboardData(user: DashboardUser) {
         where: projectScope,
         _count: { _all: true },
       }),
+      prisma.project.count({ where: { ...projectScope, ...teamProductionWhere, status: 'DELAYED' } }),
       prisma.project.count({
         where: {
           ...projectScope,
@@ -116,6 +119,7 @@ async function getDashboardData(user: DashboardUser) {
           stage: 'PENDING_START',
           approvalDate: { not: null },
           productionStartReminderDate: { lte: today },
+          ...teamProductionWhere,
         },
         take: 6,
         orderBy: { productionStartReminderDate: 'asc' },
@@ -131,7 +135,6 @@ async function getDashboardData(user: DashboardUser) {
   const activeProjects = projectGroups.reduce((total, group) => total + (group.stage !== 'COMPLETED' ? group._count._all : 0), 0)
   const inProduction = projectGroups.reduce((total, group) => total + (group.stage === 'PRODUCTION' ? group._count._all : 0), 0)
   const completed = projectGroups.reduce((total, group) => total + (group.stage === 'COMPLETED' ? group._count._all : 0), 0)
-  const delayed = projectGroups.reduce((total, group) => total + (group.status === 'DELAYED' ? group._count._all : 0), 0)
 
   const statusCounts = projectGroups.reduce<Record<string, number>>((acc, group) => {
     acc[group.status] = (acc[group.status] || 0) + group._count._all

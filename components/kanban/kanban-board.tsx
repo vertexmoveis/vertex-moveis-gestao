@@ -20,6 +20,7 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  HardHat,
   List,
   LockKeyhole,
   Search,
@@ -38,6 +39,7 @@ import {
 import { KanbanColumn } from './kanban-column'
 import { KanbanCard } from './kanban-card'
 import { ProductionList } from './production-list'
+import { ProductionPauseDialog } from './production-pause-dialog'
 import { ProductionCapacity } from '@/components/production/production-capacity'
 import { cn } from '@/lib/utils'
 import type { ProductionCapacityWeek } from '@/lib/production-capacity'
@@ -56,6 +58,7 @@ import {
   PRODUCTION_STAGE_LABELS,
   PRODUCTION_STAGE_STATUS,
   type ProductionStage,
+  type ProductionPauseData,
   type ProjectData,
   type ProjectStatus,
 } from '@/types'
@@ -97,6 +100,8 @@ interface KanbanBoardProps {
   initialProjects: ProjectData[]
   referenceDate: string
   capacityWeeks: ProductionCapacityWeek[]
+  initialAttentionFilter: ProductionAttentionFilter
+  canManageCustomerSitePause: boolean
 }
 
 function getDropStage(overId: string, projects: ProjectData[]) {
@@ -143,20 +148,21 @@ function optimisticProject(project: ProjectData, patch: ProjectPatch) {
   return next
 }
 
-export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: KanbanBoardProps) {
+export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, initialAttentionFilter, canManageCustomerSitePause }: KanbanBoardProps) {
   const [projects, setProjects] = useState<ProjectData[]>(initialProjects)
   const [activeProject, setActiveProject] = useState<ProjectData | null>(null)
   const [pendingIds, setPendingIds] = useState<Set<string>>(() => new Set())
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [managerId, setManagerId] = useState('ALL')
-  const [attentionFilter, setAttentionFilter] = useState<ProductionAttentionFilter>('ALL')
+  const [attentionFilter, setAttentionFilter] = useState(initialAttentionFilter)
   const [viewMode, setViewMode] = useState<ProductionViewMode>('BOARD')
   const [projectFilter, setProjectFilter] = useState<'ALL' | 'ACTIVE' | 'COMPLETED'>('ACTIVE')
   const [showEmptyStages, setShowEmptyStages] = useState(true)
-  const [summaryOpen, setSummaryOpen] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(initialAttentionFilter === 'CUSTOMER_SITE')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [dialog, setDialog] = useState<ActionDialog | null>(null)
+  const [pauseProject, setPauseProject] = useState<ProjectData | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
@@ -212,11 +218,12 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
         const state = getProductionProjectState(project, today)
         if (state.overdue) result.overdue += 1
         if (state.blocked) result.blocked += 1
+        if (state.hasCustomerSitePause) result.customerSite += 1
         if (state.dueSoon) result.dueSoon += 1
         if (state.noDeadline) result.noDeadline += 1
         return result
       },
-      { overdue: 0, blocked: 0, dueSoon: 0, noDeadline: 0 },
+      { overdue: 0, blocked: 0, customerSite: 0, dueSoon: 0, noDeadline: 0 },
     )
   }, [baseFilteredProjects, today])
 
@@ -368,6 +375,23 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
       deadline: latest.stageDeadlineDate?.slice(0, 10) || '',
     })
   }, [projects])
+
+  function applyCustomerSitePause(environmentId: string | null, productionPause: ProductionPauseData | null) {
+    if (!pauseProject) return
+    setProjects(current => current.map(project => {
+      if (project.id !== pauseProject.id) return project
+      if (!environmentId) return { ...project, productionPause }
+      return {
+        ...project,
+        environments: project.environments?.map(environment => environment.id === environmentId
+          ? { ...environment, productionPause }
+          : environment),
+      }
+    }))
+    setPauseProject(null)
+    setNotice({ type: 'success', text: productionPause ? 'Pausa por obra salva.' : 'Pausa encerrada.' })
+    router.refresh()
+  }
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const project = projects.find((item) => item.id === event.active.id)
@@ -531,10 +555,12 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
                     referenceDate={today}
                     overdueCount={stageStates.filter((state) => state.overdue).length}
                     blockedCount={stageStates.filter((state) => state.blocked).length}
+                    customerSiteCount={stageStates.filter((state) => state.hasCustomerSitePause).length}
                     pendingIds={pendingIds}
                     onMove={handleMove}
                     onToggleBlock={handleToggleBlock}
                     onEditDeadline={handleEditDeadline}
+                    onCustomerSitePause={canManageCustomerSitePause ? setPauseProject : undefined}
                   />
                 )
               })}
@@ -673,7 +699,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
       </div>
 
       {summaryOpen ? <div className="shrink-0 space-y-3">
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
           <MetricButton
             label="Atrasados"
             value={stats.overdue}
@@ -689,6 +715,14 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
             active={attentionFilter === 'BLOCKED'}
             tone="amber"
             onClick={() => setMetricFilter('BLOCKED')}
+          />
+          <MetricButton
+            label="Aguardando obra"
+            value={stats.customerSite}
+            icon={HardHat}
+            active={attentionFilter === 'CUSTOMER_SITE'}
+            tone="blue"
+            onClick={() => setMetricFilter('CUSTOMER_SITE')}
           />
           <MetricButton
             label="Próximos 7 dias"
@@ -746,10 +780,20 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks }: K
               onMove={handleMove}
               onToggleBlock={handleToggleBlock}
               onEditDeadline={handleEditDeadline}
+              onCustomerSitePause={canManageCustomerSitePause ? setPauseProject : undefined}
             />
           </div>
         )}
       </div>
+
+      {pauseProject ? (
+        <ProductionPauseDialog
+          key={pauseProject.id}
+          project={pauseProject}
+          onClose={() => setPauseProject(null)}
+          onSaved={applyCustomerSitePause}
+        />
+      ) : null}
 
       {dialog ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 p-4" onMouseDown={() => setDialog(null)}>

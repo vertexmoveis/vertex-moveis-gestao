@@ -148,11 +148,18 @@ export const PROJECT_ENVIRONMENT_STATUS_BG: Record<ProjectEnvironmentStatus, str
   COMPLETED: 'bg-green-100 text-green-700',
 }
 
+export type ProductionPauseData = {
+  since: string
+  note: string | null
+  reviewDate: string | null
+}
+
 export interface ProjectEnvironmentData {
   id: string
   name: string
   status: ProjectEnvironmentStatus
   workflowStage?: ProductionStage | null
+  productionPause?: ProductionPauseData | null
   position: number
   notes: string | null
   mdfSpecifications: ProjectMdfSpecification[]
@@ -238,6 +245,7 @@ export interface ProjectData {
   firstInstallmentDate: string | null
   internalNotes: string | null
   productionBlockedAt?: string | null
+  productionPause?: ProductionPauseData | null
   productionBlockReason?: string | null
   stageDeadlineDate?: string | null
   pendingMaterialCount?: number

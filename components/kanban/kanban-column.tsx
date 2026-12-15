@@ -2,7 +2,7 @@
 
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { AlertTriangle, LockKeyhole } from 'lucide-react'
+import { AlertTriangle, HardHat, LockKeyhole } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { KanbanCard } from './kanban-card'
 import { PRODUCTION_STAGE_DESCRIPTIONS, type ProductionStage, type ProjectData } from '@/types'
@@ -15,10 +15,12 @@ interface KanbanColumnProps {
   referenceDate: Date
   overdueCount: number
   blockedCount: number
+  customerSiteCount: number
   pendingIds: Set<string>
   onMove: (project: ProjectData, direction: -1 | 1) => void
   onToggleBlock: (project: ProjectData) => void
   onEditDeadline: (project: ProjectData) => void
+  onCustomerSitePause?: (project: ProjectData) => void
 }
 
 export function KanbanColumn({
@@ -29,10 +31,12 @@ export function KanbanColumn({
   referenceDate,
   overdueCount,
   blockedCount,
+  customerSiteCount,
   pendingIds,
   onMove,
   onToggleBlock,
   onEditDeadline,
+  onCustomerSitePause,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: stage })
 
@@ -45,13 +49,16 @@ export function KanbanColumn({
             <h2 className="text-[13px] font-semibold leading-5 text-[#121212]">{label}</h2>
           </div>
           <p className="mt-1 pl-4 text-[10px] leading-4 text-[#888]">{PRODUCTION_STAGE_DESCRIPTIONS[stage]}</p>
-          {overdueCount > 0 || blockedCount > 0 ? (
-            <div className="mt-1 flex items-center gap-2.5 pl-4 text-[10px] font-medium">
+          {overdueCount > 0 || blockedCount > 0 || customerSiteCount > 0 ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-4 text-[10px] font-medium">
               {overdueCount > 0 ? (
                 <span className="flex items-center gap-1 text-red-700"><AlertTriangle size={10} /> {overdueCount} atrasado{overdueCount === 1 ? '' : 's'}</span>
               ) : null}
               {blockedCount > 0 ? (
                 <span className="flex items-center gap-1 text-amber-700"><LockKeyhole size={10} /> {blockedCount} bloqueado{blockedCount === 1 ? '' : 's'}</span>
+              ) : null}
+              {customerSiteCount > 0 ? (
+                <span className="flex items-center gap-1 text-sky-800"><HardHat size={11} aria-hidden="true" /> {customerSiteCount} aguardando obra</span>
               ) : null}
             </div>
           ) : null}
@@ -84,6 +91,7 @@ export function KanbanColumn({
               onMove={onMove}
               onToggleBlock={onToggleBlock}
               onEditDeadline={onEditDeadline}
+              onCustomerSitePause={onCustomerSitePause}
             />
           ))}
         </SortableContext>

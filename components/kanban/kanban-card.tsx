@@ -15,12 +15,14 @@ import {
   ChevronUp,
   CircleAlert,
   GripVertical,
+  HardHat,
   Loader2,
   LockKeyhole,
   UnlockKeyhole,
 } from 'lucide-react'
 import { cn, formatDate } from '@/lib/utils'
 import { Avatar } from '@/components/ui/avatar'
+import { ProductionPauseSummary } from './production-pause-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import {
   getAdjacentProductionStage,
@@ -41,6 +43,7 @@ interface KanbanCardProps {
   onMove?: (project: ProjectData, direction: -1 | 1) => void
   onToggleBlock?: (project: ProjectData) => void
   onEditDeadline?: (project: ProjectData) => void
+  onCustomerSitePause?: (project: ProjectData) => void
 }
 
 function stopPointer(event: PointerEvent<HTMLElement>) {
@@ -62,6 +65,7 @@ export function KanbanCard({
   onMove,
   onToggleBlock,
   onEditDeadline,
+  onCustomerSitePause,
 }: KanbanCardProps) {
   const [environmentsOpen, setEnvironmentsOpen] = useState(false)
   const {
@@ -96,7 +100,7 @@ export function KanbanCard({
       style={style}
       className={cn(
         'select-none rounded-lg border border-[#E3E3E3] border-l-2 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-all duration-150',
-        attention.overdue ? 'border-l-red-500' : attention.blocked ? 'border-l-amber-500' : 'border-l-[#E3E3E3]',
+        attention.overdue ? 'border-l-red-500' : attention.hasCustomerSitePause ? 'border-l-sky-500' : attention.blocked ? 'border-l-amber-500' : 'border-l-[#E3E3E3]',
         !isPending && 'hover:border-[#CFCFCF] hover:shadow-[0_3px_10px_rgba(0,0,0,0.08)]',
         isSortableDragging && 'opacity-30',
         isDragging && 'rotate-1 shadow-xl',
@@ -134,6 +138,7 @@ export function KanbanCard({
         {environmentNames ? <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#8A8A8A]">{environmentNames}</p> : null}
 
         <div className="mt-2.5 space-y-1.5">
+          {attention.hasCustomerSitePause ? <ProductionPauseSummary project={project} /> : null}
           {attention.blocked ? (
             <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800">
               <LockKeyhole size={11} className="shrink-0" />
@@ -279,6 +284,18 @@ export function KanbanCard({
                 <ChevronRight size={14} />
               </button>
             </div>
+            {onCustomerSitePause && !attention.completed ? (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => onCustomerSitePause(project)}
+                onPointerDown={stopPointer}
+                className="mt-1 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-sky-800 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
+              >
+                <HardHat size={14} aria-hidden="true" />
+                {attention.hasCustomerSitePause ? 'Gerenciar pausa por obra' : 'Pausa por obra'}
+              </button>
+            ) : null}
             </details>
           ) : null}
       </div>

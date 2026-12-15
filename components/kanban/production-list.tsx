@@ -7,11 +7,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  HardHat,
   Loader2,
   LockKeyhole,
   UnlockKeyhole,
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
+import { ProductionPauseSummary } from './production-pause-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import { cn, formatDate } from '@/lib/utils'
 import {
@@ -32,6 +34,7 @@ export function ProductionList({
   onMove,
   onToggleBlock,
   onEditDeadline,
+  onCustomerSitePause,
 }: {
   projects: ProjectData[]
   referenceDate: Date
@@ -39,6 +42,7 @@ export function ProductionList({
   onMove: (project: ProjectData, direction: -1 | 1) => void
   onToggleBlock: (project: ProjectData) => void
   onEditDeadline: (project: ProjectData) => void
+  onCustomerSitePause?: (project: ProjectData) => void
 }) {
   return (
     <div className="overflow-hidden border border-[#E5E5E5] bg-white">
@@ -77,6 +81,7 @@ export function ProductionList({
                   <ExternalLink size={12} className="shrink-0" />
                 </Link>
                 <p className="truncate text-xs text-[#777]">{project.client.name}</p>
+                {attention.hasCustomerSitePause ? <div className="mt-1"><ProductionPauseSummary project={project} /></div> : null}
                 {attention.blocked ? (
                   <p className="mt-1 line-clamp-1 text-[10px] font-medium text-red-700">
                     Bloqueado: {project.productionBlockReason}
@@ -122,6 +127,18 @@ export function ProductionList({
 
               <div className="flex items-center justify-end gap-1">
                 {pending ? <Loader2 size={15} className="mr-1 animate-spin text-[#FF6B00]" /> : null}
+                {onCustomerSitePause && !attention.completed ? (
+                  <button
+                    type="button"
+                    title="Pausa por obra"
+                    aria-label={attention.hasCustomerSitePause ? 'Gerenciar pausa por obra' : 'Pausa por obra'}
+                    disabled={pending}
+                    onClick={() => onCustomerSitePause(project)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#E3E3E3] text-sky-800 hover:bg-sky-50"
+                  >
+                    <HardHat size={14} aria-hidden="true" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   title={previousStage ? `Voltar para ${PRODUCTION_STAGE_LABELS[previousStage]}` : 'Primeira etapa'}

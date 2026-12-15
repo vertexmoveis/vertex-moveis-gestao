@@ -3,6 +3,9 @@ import { prisma } from '@/lib/db'
 import type { ProjectEnvironmentData, ProjectEnvironmentStatus } from '@/types'
 import { normalizeProjectMdfSpecifications } from '@/lib/project-mdf-specifications'
 import { isEnvironmentWorkflowStage } from '@/lib/environment-workflow'
+import { isEnvironmentCompleted, serializeProductionPause } from '@/lib/production-pause'
+
+export { isEnvironmentCompleted }
 
 export const PROJECT_ENVIRONMENT_STATUSES: ProjectEnvironmentStatus[] = [
   'PENDING',
@@ -29,6 +32,9 @@ type RawEnvironment = {
   mdfSpecifications?: Prisma.JsonValue
   startedAt: Date | null
   completedAt: Date | null
+  customerSitePausedAt?: Date | null
+  customerSitePauseNote?: string | null
+  customerSiteReviewDate?: Date | null
   createdAt?: Date
   updatedAt?: Date
 }
@@ -64,6 +70,7 @@ export function serializeEnvironment(environment: RawEnvironment): ProjectEnviro
     name: environment.name,
     status: environment.status as ProjectEnvironmentStatus,
     workflowStage: isEnvironmentWorkflowStage(environment.workflowStage) ? environment.workflowStage : null,
+    productionPause: serializeProductionPause(environment),
     position: environment.position,
     notes: environment.notes,
     mdfSpecifications: normalizeProjectMdfSpecifications(environment.mdfSpecifications),
@@ -72,10 +79,6 @@ export function serializeEnvironment(environment: RawEnvironment): ProjectEnviro
     createdAt: environment.createdAt?.toISOString(),
     updatedAt: environment.updatedAt?.toISOString(),
   }
-}
-
-export function isEnvironmentCompleted(status: string) {
-  return status === 'COMPLETED' || status === 'INSTALLED'
 }
 
 export function summarizeEnvironments(environments: { status: string }[]) {

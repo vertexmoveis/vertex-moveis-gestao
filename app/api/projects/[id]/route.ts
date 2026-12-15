@@ -3,6 +3,7 @@ import { technicalApprovalSelect } from '@/lib/technical-approval'
 import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
+import { productionPauseFields } from '@/lib/production-pause'
 import { projectPatchSchema, projectUpdateSchema } from '@/lib/schemas'
 import {
   buildPaymentSchedule,
@@ -194,7 +195,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         orderBy: { position: 'asc' },
       },
       environments: {
-        select: { id: true, name: true, status: true, workflowStage: true, position: true, notes: true, mdfSpecifications: true, startedAt: true, completedAt: true, createdAt: true, updatedAt: true },
+        select: { id: true, name: true, status: true, workflowStage: true, position: true, notes: true, mdfSpecifications: true, startedAt: true, completedAt: true, createdAt: true, updatedAt: true, ...productionPauseFields },
         orderBy: { position: 'asc' },
       },
       materials: auth.user.role === 'ADMIN'
