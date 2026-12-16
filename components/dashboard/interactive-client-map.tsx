@@ -92,7 +92,7 @@ export function InteractiveClientMap({
         iconAnchor: [21, 21],
       })
 
-      L.marker([vertexLocation.lat, vertexLocation.lon], { icon: vertexIcon })
+      L.marker([vertexLocation.lat, vertexLocation.lon], { icon: vertexIcon, autoPanOnFocus: false })
         .bindPopup(`<strong>Vertex Móveis</strong><br>${escapeHtml(vertexAddress)}`)
         .addTo(dataLayer)
 
@@ -122,7 +122,13 @@ export function InteractiveClientMap({
           iconAnchor: [17, 17],
         })
 
-        L.marker(clientLatLng, { icon: markerIcon, title: client.name, alt: client.name })
+        L.marker(clientLatLng, {
+          icon: markerIcon,
+          title: client.name,
+          alt: client.name,
+          // Keep the pin under the pointer until the click opens and positions its popup.
+          autoPanOnFocus: false,
+        })
           .bindPopup(
             `<strong>${escapeHtml(client.name)}</strong><br>${escapeHtml(client.address || 'Sem endereço cadastrado')}<br><span>${formatDistance(client.distanceKm)}</span><br><a href="${escapeHtml(routeHref(client))}" target="_blank" rel="noreferrer">Abrir rota</a>`
           )
