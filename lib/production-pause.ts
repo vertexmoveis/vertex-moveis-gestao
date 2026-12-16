@@ -29,8 +29,9 @@ export function isEnvironmentCompleted(status: string) {
   return COMPLETED_ENVIRONMENT_STATUSES.includes(status)
 }
 
-export function isAwaitingBoletoPayment(project: Pick<ProjectData, 'productionBlockedAt' | 'productionBlockKind'>) {
-  return Boolean(project.productionBlockedAt) && project.productionBlockKind === BOLETO_PAYMENT_BLOCK_KIND
+export function isAwaitingBoletoPayment(project: Pick<ProjectData, 'productionBlockedAt' | 'productionBlockKind' | 'boletoProductionPending'>) {
+  return Boolean(project.boletoProductionPending) ||
+    (Boolean(project.productionBlockedAt) && project.productionBlockKind === BOLETO_PAYMENT_BLOCK_KIND)
 }
 
 export function getCustomerSitePauseState(project: Pick<ProjectData, 'productionPause' | 'environments'>) {

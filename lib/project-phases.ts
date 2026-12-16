@@ -1,5 +1,6 @@
 import { technicalApprovalReady, type TechnicalFile } from '@/lib/technical-approval'
 import type { ProductionStage, ProjectEnvironmentStatus } from '@/types'
+import type { BoletoProductionRelease } from '@/lib/boleto-production-release'
 import {
   getProjectContractReadiness,
   getProjectFinancialReadiness,
@@ -72,6 +73,7 @@ export type ProjectPhaseInput = {
   paymentConfirmedAt?: string | null
   downPayment?: number | null
   financialReady?: boolean
+  boletoRelease?: BoletoProductionRelease | null
   contractStatus?: ProjectContractWorkflowStatus | null
   contractRequirement?: ProjectContractRequirement | null
   contractViewedAt?: string | null
@@ -125,6 +127,14 @@ function allEnvironmentsMatch(input: ProjectPhaseInput, statuses: ProjectEnviron
 export function getProjectPhaseTasks(input: ProjectPhaseInput, phase: ProjectMacroPhase): ProjectPhaseTask[] {
   // Stage changes are manual decisions. Keep the checklist informative without
   // treating missing records as completed or creating payments/approvals.
+  const boletoTask: ProjectPhaseTask[] = input.boletoRelease ? [{
+    key: 'payment',
+    label: input.boletoRelease.label,
+    completed: input.boletoRelease.ready,
+    required: true,
+    group: 'COMMERCIAL',
+    action: 'OPEN_FINANCE',
+  }] : []
   if (phase === 'PREPARATION') {
     const financial = getProjectFinancialReadiness({
       workflowVersion: input.workflowVersion,
@@ -143,14 +153,14 @@ export function getProjectPhaseTasks(input: ProjectPhaseInput, phase: ProjectMac
     })
 
     return [
-      {
+      ...(boletoTask.length ? boletoTask : [{
         key: 'payment',
         label: financial.label,
         completed: input.financialReady ?? financial.ready,
         required: false,
-        group: 'COMMERCIAL',
-        action: 'OPEN_FINANCE',
-      },
+        group: 'COMMERCIAL' as const,
+        action: 'OPEN_FINANCE' as const,
+      }]),
       {
         key: 'contract',
         label: contract.label,
@@ -169,6 +179,7 @@ export function getProjectPhaseTasks(input: ProjectPhaseInput, phase: ProjectMac
 
   if (phase === 'PRODUCTION') {
     return [
+      ...boletoTask,
       { key: 'environments', label: 'Ambientes cadastrados', completed: hasEnvironments(input), required: false, group: 'OPERATIONAL', action: 'EDIT_PROJECT' },
       { key: 'unblocked', label: 'Produção sem impedimentos', completed: !input.productionBlockedAt, required: false, group: 'OPERATIONAL', action: 'EDIT_PROJECT' },
       {
@@ -185,6 +196,7 @@ export function getProjectPhaseTasks(input: ProjectPhaseInput, phase: ProjectMac
 
   if (phase === 'DELIVERY') {
     return [
+      ...boletoTask,
       { key: 'contact', label: 'WhatsApp do cliente disponível', completed: Boolean(input.clientPhone), required: false, group: 'OPERATIONAL', action: 'EDIT_PROJECT' },
       {
         key: 'installed',
