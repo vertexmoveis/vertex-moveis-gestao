@@ -55,8 +55,6 @@ export function InteractiveClientMap({
 
   useEffect(() => {
     let disposed = false
-    let resizeFrame = 0
-    let resizeTimer: number | null = null
 
     async function renderMap() {
       const leaflet = await import('leaflet')
@@ -133,16 +131,10 @@ export function InteractiveClientMap({
         bounds.extend(clientLatLng)
       })
 
-      const fitMap = () => {
-        map.invalidateSize()
-        if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [42, 42], maxZoom: 15 })
-        }
+      map.invalidateSize({ pan: false })
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 15, animate: false })
       }
-
-      fitMap()
-      resizeFrame = window.requestAnimationFrame(fitMap)
-      resizeTimer = window.setTimeout(fitMap, 250)
       setMapError(false)
     }
 
@@ -154,13 +146,16 @@ export function InteractiveClientMap({
 
     return () => {
       disposed = true
-      if (resizeFrame) window.cancelAnimationFrame(resizeFrame)
-      if (resizeTimer) window.clearTimeout(resizeTimer)
     }
   }, [clients, routeHref, vertexAddress, vertexLocation])
 
   useEffect(() => {
+    const container = containerRef.current
+    const resize = new ResizeObserver(() => mapRef.current?.invalidateSize({ pan: false }))
+    if (container) resize.observe(container)
+
     return () => {
+      resize.disconnect()
       dataLayerRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
