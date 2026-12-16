@@ -11,6 +11,7 @@ import { getProductionCapacityWeeks } from '@/lib/production-capacity'
 import { toDateOnlyUtc } from '@/lib/date-only'
 import { productionPauseFields, serializeProductionPause } from '@/lib/production-pause'
 import { boletoProductionSelect, getBoletoProductionRelease } from '@/lib/boleto-production-release'
+import { installationForecastFromNote, installationForecastNotes } from '@/lib/installation-forecast'
 
 type DashboardUser = { id?: string; role?: string }
 
@@ -62,6 +63,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       installmentValue: isAdmin,
       firstInstallmentDate: isAdmin,
       internalNotes: false,
+      notes: installationForecastNotes,
       productionBlockedAt: true,
       productionBlockReason: true,
       ...productionPauseFields,
@@ -85,12 +87,13 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
   return {
     limited: projects.length > PRODUCTION_PROJECT_LIMIT,
     projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map(({
-      customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, payments, paymentMethod, ...p
+      customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, notes, payments, paymentMethod, ...p
     }) => {
       const boletoRelease = getBoletoProductionRelease({ ...p, payments, paymentMethod })
       return {
         ...p,
         internalNotes: null,
+        installationForecast: p.stage === 'COMPLETED' ? null : installationForecastFromNote(notes[0]?.content),
         productionBlockedAt: p.productionBlockedAt?.toISOString() || null,
         productionBlockReason: p.productionBlockReason,
         boletoProductionPending: boletoRelease && !boletoRelease.ready ? boletoRelease.detail : null,

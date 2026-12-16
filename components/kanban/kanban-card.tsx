@@ -23,6 +23,7 @@ import {
 import { cn, formatDate } from '@/lib/utils'
 import { Avatar } from '@/components/ui/avatar'
 import { BoletoPaymentPauseSummary, ProductionPauseSummary } from './production-pause-summary'
+import { InstallationForecastSummary } from './installation-forecast-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import {
   getAdjacentProductionStage,
@@ -171,6 +172,7 @@ export function KanbanCard({
             ) : attention.forecastMonth ? <span className="text-right">{formatDeliveryForecastMonth(attention.forecastMonth)}</span> : null}
           </div>
           {attention.forecastMonth && attention.deadline ? <p className="text-[10px] text-[#666]">Entrega: {deliveryForecastMonthLabel(attention.forecastMonth)}</p> : null}
+          <InstallationForecastSummary forecast={project.installationForecast} />
         </div>
 
         {environmentSummary && environmentSummary.total > 0 ? (

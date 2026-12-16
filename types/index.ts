@@ -235,6 +235,7 @@ export interface ProjectData {
   startDate: string | null
   estimatedEndDate: string | null
   deliveryForecastMonth?: string | null
+  installationForecast?: string | null
   actualEndDate: string | null
   value: number | null
   productionCost: number | null
