@@ -83,7 +83,7 @@ export function ProductionList({
                 </Link>
                 <p className="truncate text-xs text-[#777]">{project.client.name}</p>
                 {attention.hasCustomerSitePause ? <div className="mt-1"><ProductionPauseSummary project={project} /></div> : null}
-                {attention.awaitingBoletoPayment ? <div className="mt-1"><BoletoPaymentPauseSummary note={project.productionBlockReason} /></div> : null}
+                {attention.awaitingBoletoPayment ? <div className="mt-1"><BoletoPaymentPauseSummary note={project.boletoProductionPending || project.productionBlockReason} /></div> : null}
                 {attention.blocked ? (
                   <p className="mt-1 line-clamp-1 text-[10px] font-medium text-red-700">
                     Bloqueado: {project.productionBlockReason}

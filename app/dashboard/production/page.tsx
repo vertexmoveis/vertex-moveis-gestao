@@ -10,6 +10,7 @@ import { COMPANY_PROFILE_ID, DEFAULT_COMPANY_PROFILE } from '@/lib/company-profi
 import { getProductionCapacityWeeks } from '@/lib/production-capacity'
 import { toDateOnlyUtc } from '@/lib/date-only'
 import { productionPauseFields, serializeProductionPause } from '@/lib/production-pause'
+import { boletoProductionSelect, getBoletoProductionRelease } from '@/lib/boleto-production-release'
 
 type DashboardUser = { id?: string; role?: string }
 
@@ -53,7 +54,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       startDate: true,
       estimatedEndDate: true,
       actualEndDate: true,
-      value: isAdmin,
+      ...boletoProductionSelect,
       productionCost: isAdmin,
       downPayment: isAdmin,
       downPaymentDate: isAdmin,
@@ -63,7 +64,6 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       internalNotes: false,
       productionBlockedAt: true,
       productionBlockReason: true,
-      productionBlockKind: true,
       ...productionPauseFields,
       stageDeadlineDate: true,
       _count: {
@@ -84,42 +84,48 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
 
   return {
     limited: projects.length > PRODUCTION_PROJECT_LIMIT,
-    projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map(({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, ...p }) => ({
-    ...p,
-    internalNotes: null,
-    productionBlockedAt: p.productionBlockedAt?.toISOString() || null,
-    productionBlockReason: p.productionBlockReason,
-    productionPause: serializeProductionPause({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate }),
-    stageDeadlineDate: p.stageDeadlineDate?.toISOString() || null,
-    pendingMaterialCount: p._count.materials,
-    value: isAdmin ? optionalMoneyValue(p.value) : null,
-    productionCost: isAdmin ? optionalMoneyValue(p.productionCost) : null,
-    downPayment: isAdmin ? optionalMoneyValue(p.downPayment) : null,
-    downPaymentDate: isAdmin ? p.downPaymentDate?.toISOString() || null : null,
-    installmentCount: isAdmin ? p.installmentCount : 0,
-    installmentValue: isAdmin ? optionalMoneyValue(p.installmentValue) : null,
-    firstInstallmentDate: isAdmin ? p.firstInstallmentDate?.toISOString() || null : null,
-    environments: p.environments.map(serializeEnvironment),
-    environmentSummary: summarizeEnvironments(p.environments),
-    client: {
-      ...p.client,
-      phone: isAdmin ? p.client.phone : null,
-      whatsapp: isAdmin ? p.client.whatsapp : null,
-    },
-    status: p.status as ProjectData['status'],
-    stage: p.stage as ProjectData['stage'],
-    approvalDate: p.approvalDate?.toISOString() || null,
-    deliveryBusinessDays: p.deliveryBusinessDays,
-    deliveryDeadlineDate: p.deliveryDeadlineDate?.toISOString() || null,
-    deliveryForecastMonth: p.deliveryForecastMonth,
-    productionReminderBusinessDays: p.productionReminderBusinessDays,
-    productionStartReminderDate: p.productionStartReminderDate?.toISOString() || null,
-    startDate: p.startDate?.toISOString() || null,
-    estimatedEndDate: p.estimatedEndDate?.toISOString() || null,
-    actualEndDate: p.actualEndDate?.toISOString() || null,
-    createdAt: p.createdAt.toISOString(),
-    updatedAt: p.updatedAt.toISOString(),
-    })),
+    projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map(({
+      customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, payments, paymentMethod, ...p
+    }) => {
+      const boletoRelease = getBoletoProductionRelease({ ...p, payments, paymentMethod })
+      return {
+        ...p,
+        internalNotes: null,
+        productionBlockedAt: p.productionBlockedAt?.toISOString() || null,
+        productionBlockReason: p.productionBlockReason,
+        boletoProductionPending: boletoRelease && !boletoRelease.ready ? boletoRelease.detail : null,
+        productionPause: serializeProductionPause({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate }),
+        stageDeadlineDate: p.stageDeadlineDate?.toISOString() || null,
+        pendingMaterialCount: p._count.materials,
+        value: isAdmin ? optionalMoneyValue(p.value) : null,
+        productionCost: isAdmin ? optionalMoneyValue(p.productionCost) : null,
+        downPayment: isAdmin ? optionalMoneyValue(p.downPayment) : null,
+        downPaymentDate: isAdmin ? p.downPaymentDate?.toISOString() || null : null,
+        installmentCount: isAdmin ? p.installmentCount : 0,
+        installmentValue: isAdmin ? optionalMoneyValue(p.installmentValue) : null,
+        firstInstallmentDate: isAdmin ? p.firstInstallmentDate?.toISOString() || null : null,
+        environments: p.environments.map(serializeEnvironment),
+        environmentSummary: summarizeEnvironments(p.environments),
+        client: {
+          ...p.client,
+          phone: isAdmin ? p.client.phone : null,
+          whatsapp: isAdmin ? p.client.whatsapp : null,
+        },
+        status: p.status as ProjectData['status'],
+        stage: p.stage as ProjectData['stage'],
+        approvalDate: p.approvalDate?.toISOString() || null,
+        deliveryBusinessDays: p.deliveryBusinessDays,
+        deliveryDeadlineDate: p.deliveryDeadlineDate?.toISOString() || null,
+        deliveryForecastMonth: p.deliveryForecastMonth,
+        productionReminderBusinessDays: p.productionReminderBusinessDays,
+        productionStartReminderDate: p.productionStartReminderDate?.toISOString() || null,
+        startDate: p.startDate?.toISOString() || null,
+        estimatedEndDate: p.estimatedEndDate?.toISOString() || null,
+        actualEndDate: p.actualEndDate?.toISOString() || null,
+        createdAt: p.createdAt.toISOString(),
+        updatedAt: p.updatedAt.toISOString(),
+      }
+    }),
   }
 }
 

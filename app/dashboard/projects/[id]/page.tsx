@@ -113,6 +113,7 @@ interface ProjectDetail {
   updatedAt: string
   canOverridePhase: boolean
   workflow: {
+    boletoRelease?: { ready: boolean; label: string; detail: string } | null
     financial: {
       ready: boolean
       label: string
@@ -499,6 +500,7 @@ export default function ProjectDetailPage() {
     paymentConfirmedAt: project.paymentConfirmedAt,
     downPayment: project.downPayment,
     financialReady: project.workflow.financial.ready,
+    boletoRelease: project.workflow.boletoRelease,
     contractStatus: project.contractSummary?.status || 'NONE' as const,
     contractRequirement: project.contractRequirement,
     contractViewedAt: project.contractSummary?.viewedAt || null,
@@ -542,9 +544,9 @@ export default function ProjectDetailPage() {
     },
     {
       key: 'financial',
-      label: project.workflow.financial.label,
-      detail: project.workflow.financial.detail,
-      completed: project.workflow.financial.ready,
+      label: (project.workflow.boletoRelease || project.workflow.financial).label,
+      detail: (project.workflow.boletoRelease || project.workflow.financial).detail,
+      completed: (project.workflow.boletoRelease || project.workflow.financial).ready,
       warning: project.workflow.financial.hasOverdueInstallments,
     },
     {
@@ -604,7 +606,7 @@ export default function ProjectDetailPage() {
           environmentProgress={environmentsProgress}
           financialLabel={project.value === null ? null : totalOpen > 0 ? `${formatCurrency(totalOpen)} em aberto` : 'Tudo recebido'}
           workflowStatuses={workflowStatuses}
-          canOverridePhase={project.canOverridePhase}
+          canOverridePhase={project.canOverridePhase && project.workflow.boletoRelease?.ready !== false}
           canAdvance={project.canWrite}
           advancing={phaseAdvancing}
           advanceError={phaseAdvanceError}

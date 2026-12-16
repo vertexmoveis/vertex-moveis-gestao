@@ -7,6 +7,7 @@ import { badRequest, canAccessProject, forbidden, getClientIp, requireRole, serv
 import { rateLimit, RateLimitUnavailableError } from '@/lib/rate-limit'
 import { PRODUCTION_STAGE_FLOW, type ProductionStage, type ProjectEnvironmentStatus } from '@/types'
 import { environmentStatusForStage, environmentWorkflowLabel, getEnvironmentWorkflowStage } from '@/lib/environment-workflow'
+import { assertBoletoProductionRelease, BoletoProductionConflict, needsBoletoProductionRelease } from '@/lib/boleto-production-release'
 
 const environmentPatchSchema = z.object({
   name: z.string().trim().min(1).max(120).transform(value => value.replace(/\s+/g, ' ')).optional(),
@@ -57,14 +58,17 @@ export async function PATCH(
     if (!canAccessProject(auth.user, environment.project.managerId)) return forbidden()
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (parsed.data.name !== undefined) await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${id} FOR UPDATE`
+      const stageProvided = parsed.data.workflowStage !== undefined
+      const statusProvided = parsed.data.status !== undefined
+      if (parsed.data.name !== undefined || stageProvided || statusProvided) {
+        await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${id} FOR UPDATE`
+      }
       await tx.$queryRaw`SELECT "id" FROM "ProjectEnvironment" WHERE "id" = ${environmentId} FOR UPDATE`
       const current = await tx.projectEnvironment.findUniqueOrThrow({ where: { id: environmentId } })
       if (parsed.data.name !== undefined) {
         const siblings = await tx.projectEnvironment.findMany({ where: { projectId: id, id: { not: environmentId } }, select: { name: true } })
         if (siblings.some(row => row.name.toLocaleLowerCase('pt-BR') === parsed.data.name!.toLocaleLowerCase('pt-BR'))) throw new Error('ENV_DUPLICATE')
       }
-      const stageProvided = parsed.data.workflowStage !== undefined
       const stageStatus = parsed.data.workflowStage ? environmentStatusForStage(parsed.data.workflowStage) : null
       const nextStatus = (stageStatus || parsed.data.status || current.status) as ProjectEnvironmentStatus
       const statusChanged = nextStatus !== current.status
@@ -72,6 +76,11 @@ export async function PATCH(
         ? parsed.data.workflowStage
         : statusChanged ? getEnvironmentWorkflowStage({ status: nextStatus }) : current.workflowStage
       const stageChanged = nextStage !== current.workflowStage
+      if ((stageProvided || statusProvided) && needsBoletoProductionRelease(
+        getEnvironmentWorkflowStage(current), nextStage || null,
+      )) {
+        await assertBoletoProductionRelease(tx, id)
+      }
       const now = new Date()
       const saved = await tx.projectEnvironment.update({
         where: { id: environmentId },
@@ -102,6 +111,7 @@ export async function PATCH(
 
     return NextResponse.json(serializeEnvironment(updated))
   } catch (error) {
+    if (error instanceof BoletoProductionConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof Error && error.message === 'ENV_DUPLICATE') return NextResponse.json({ error: 'Já existe um ambiente com esse nome.' }, { status: 409 })
     return serverError()
   }

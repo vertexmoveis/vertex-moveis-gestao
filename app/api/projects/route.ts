@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { needsBoletoStatusRelease } from '@/lib/boleto-production-release'
 import { prisma } from '@/lib/db'
 import { projectCreateSchema } from '@/lib/schemas'
 import { buildPaymentSchedule, PAYMENT_TYPE_INSTALLMENT } from '@/lib/payments'
@@ -166,6 +167,9 @@ export async function POST(req: NextRequest) {
     const input = parsed.data
     if (input.paymentConfirmedAt) return badRequest('Registre o recebimento no Financeiro após criar o projeto.')
     if (input.stage !== 'PENDING_START') return badRequest('Crie o projeto em preparação e avance pelo painel de etapas.')
+    if (input.paymentMethod === 'BOLETO' && needsBoletoStatusRelease('APPROVED', input.status)) {
+      return badRequest('Crie o projeto em preparação e registre a quitação dos boletos antes de liberar a fabricação.')
+    }
     const client = await prisma.client.findFirst({
       where: clientWhereForUser(auth.user, { id: input.clientId }),
       select: { id: true },

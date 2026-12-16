@@ -6,6 +6,7 @@ import { ACTIVE_INSTALLATION_SCHEDULE_STATUSES, INSTALLATION_SCHEDULE_STATUSES }
 import { PRODUCTION_STAGE_STATUS } from '@/types'
 import { DELIVERY_CHECKS } from '@/lib/operational-toolkit'
 import { settleInventoryReservations } from '@/lib/inventory-reservation-lifecycle'
+import { assertBoletoProductionRelease, BoletoProductionConflict } from '@/lib/boleto-production-release'
 
 const scheduleSchema = z.object({
   projectId: z.string().trim().min(1),
@@ -160,6 +161,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ? null
       : existing.completedAt
   const schedule = await prisma.$transaction(async (tx) => {
+    if (['ON_ROUTE', 'IN_PROGRESS', 'COMPLETED'].includes(parsed.data.status)
+      && (existing.status !== parsed.data.status || existing.projectId !== targetProject.id)) {
+      await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${targetProject.id} FOR UPDATE`
+      await assertBoletoProductionRelease(tx, targetProject.id)
+    }
     const scheduleData = { ...parsed.data }
     delete scheduleData.deliveryChecklist
     const updated = await tx.installationSchedule.update({
@@ -257,7 +263,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     return updated
+  }).catch((error: unknown) => {
+    if (error instanceof BoletoProductionConflict) return error
+    throw error
   })
+  if (schedule instanceof BoletoProductionConflict) {
+    return NextResponse.json({ error: schedule.message }, { status: 409 })
+  }
   return NextResponse.json(serializeSchedule(schedule))
 }
 
