@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { BoletoPaymentPauseSummary, ProductionPauseSummary } from './production-pause-summary'
+import { InstallationForecastSummary } from './installation-forecast-summary'
 import { isEnvironmentCompleted } from '@/lib/project-environments'
 import { cn, formatDate } from '@/lib/utils'
 import {
@@ -88,6 +89,9 @@ export function ProductionList({
                   <p className="mt-1 line-clamp-1 text-[10px] font-medium text-red-700">
                     Bloqueado: {project.productionBlockReason}
                   </p>
+                ) : null}
+                {project.installationForecast ? (
+                  <div className="mt-1"><InstallationForecastSummary forecast={project.installationForecast} /></div>
                 ) : null}
               </div>
 
