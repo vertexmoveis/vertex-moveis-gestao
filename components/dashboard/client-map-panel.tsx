@@ -4,17 +4,8 @@ import dynamic from 'next/dynamic'
 import { ChevronDown, MapPinned, RefreshCw, Search, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import type { ClientMapClient } from '@/components/dashboard/client-map'
 import { cn } from '@/lib/utils'
-
-type ClientMapPanelClient = {
-  id: string
-  name: string
-  address: string | null
-  latitude?: number | null
-  longitude?: number | null
-  projectsCount: number
-  relationshipStage: string
-}
 
 type ClientMapMeta = {
   scope: 'customers' | 'negotiating' | 'all'
@@ -36,7 +27,7 @@ const LazyClientMap = dynamic(() => import('@/components/dashboard/client-map').
 
 export function ClientMapPanel() {
   const [open, setOpen] = useState(false)
-  const [clients, setClients] = useState<ClientMapPanelClient[]>([])
+  const [clients, setClients] = useState<ClientMapClient[]>([])
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -88,7 +79,7 @@ export function ClientMapPanel() {
   }
 
   const summary = loaded
-    ? `${clientsWithAddress} de ${meta?.total ?? clients.length} cliente${(meta?.total ?? clients.length) !== 1 ? 's' : ''} com endereço para calcular distância.`
+    ? `${clientsWithAddress} de ${clients.length} cliente${clients.length !== 1 ? 's' : ''} com dados de endereço.`
     : 'Os clientes e as ruas serão carregados somente quando você abrir o mapa.'
 
   return (

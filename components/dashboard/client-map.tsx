@@ -1,30 +1,31 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { ExternalLink, LocateFixed, MapPin, RefreshCw, Route, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { InteractiveClientMap } from '@/components/dashboard/interactive-client-map'
+import {
+  brazilianStateName, formatClientMapDistance, normalizeMapPlace,
+  type ClientMapAddress, type MapCoordinates,
+} from '@/lib/client-map-location'
 
-type ClientMapClient = {
+export type ClientMapClient = {
   id: string
   name: string
   address: string | null
+  mapAddress: ClientMapAddress
   latitude?: number | null
   longitude?: number | null
   projectsCount: number
   relationshipStage?: string
 }
 
-type Coordinates = {
-  lat: number
-  lon: number
-}
-
 type LocatedClient = ClientMapClient & {
-  coordinates: Coordinates | null
-  distanceKm: number | null
-  status: 'ready' | 'missing-address' | 'not-found' | 'loading'
+  coordinates: MapCoordinates | null
+  status: 'ready' | 'approximate' | 'missing-address' | 'not-found' | 'loading'
+  areaLabel?: string
 }
 
 const SAVED_VERTEX_LOCATION_KEY = 'vertex:dashboard-map-origin'
@@ -45,7 +46,7 @@ function isDefaultVertexAddress(address: string) {
   return normalized.includes('rua saturno') && normalized.includes('cotia')
 }
 
-function distanceKm(from: Coordinates, to: Coordinates) {
+function distanceKm(from: MapCoordinates, to: MapCoordinates) {
   const radiusKm = 6371
   const toRad = (value: number) => (value * Math.PI) / 180
   const dLat = toRad(to.lat - from.lat)
@@ -57,28 +58,68 @@ function distanceKm(from: Coordinates, to: Coordinates) {
   return radiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-async function geocodeAddress(address: string): Promise<Coordinates | null> {
+async function geocodeAddress(address: string, houseNumber = '', signal?: AbortSignal): Promise<MapCoordinates | null> {
   const normalizedAddress = normalizeAddress(address)
 
-  if (isDefaultVertexAddress(normalizedAddress)) {
+  if (!houseNumber && isDefaultVertexAddress(normalizedAddress)) {
     return DEFAULT_VERTEX_COORDINATES
   }
 
-  const response = await fetch(`/api/geocode?q=${encodeURIComponent(normalizedAddress)}`)
+  const query = new URLSearchParams({ q: normalizedAddress })
+  if (houseNumber) query.set('houseNumber', houseNumber)
+  const response = await fetch(`/api/geocode?${query}`, { signal })
   if (!response.ok) return null
 
   const data = (await response.json()) as {
-    coordinates?: Coordinates | null
+    coordinates?: MapCoordinates | null
   }
 
-  const lat = Number(data.coordinates?.lat)
-  const lon = Number(data.coordinates?.lon)
+  const { lat, lon } = data.coordinates || {}
+  if (lat === undefined || lon === undefined) return null
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
   return { lat, lon }
 }
 
-async function saveClientCoordinates(clientId: string, coordinates: Coordinates) {
+async function locateClient(client: LocatedClient, signal: AbortSignal): Promise<LocatedClient> {
+  const { houseNumber, zipCode } = client.mapAddress
+  let { neighborhood, city, state } = client.mapAddress
+  if (houseNumber && client.address && (zipCode || (city && state))) {
+    const coordinates = await geocodeAddress(client.address, houseNumber, signal).catch(() => null)
+    if (coordinates) return { ...client, status: 'ready', coordinates }
+  }
+
+  if (zipCode && (!neighborhood || !city || !state)) {
+    const cep = await fetch(`/api/cep?cep=${zipCode}`, { signal })
+      .then(async (response) => response.ok ? await response.json() as Partial<ClientMapAddress> : null)
+      .catch(() => null)
+    const cepState = brazilianStateName(cep?.state)
+    if (cep?.city && cepState &&
+      (!city || normalizeMapPlace(cep.city) === normalizeMapPlace(city)) &&
+      (!state || cepState === state)) {
+      city ||= cep.city
+      state ||= cepState
+      neighborhood ||= cep.neighborhood || ''
+    }
+  }
+
+  if (city && state) {
+    const query = new URLSearchParams({ city, state, neighborhood })
+    const region = await fetch(`/api/geocode?${query}`, { signal })
+      .then(async (response) => response.ok ? await response.json() as {
+        coordinates: MapCoordinates | null
+        label?: string
+      } : null)
+      .catch(() => null)
+    if (region?.coordinates) {
+      return { ...client, status: 'approximate', coordinates: region.coordinates, areaLabel: region.label }
+    }
+  }
+
+  return { ...client, status: 'not-found' }
+}
+
+async function saveClientCoordinates(clientId: string, coordinates: MapCoordinates) {
   await fetch(`/api/clients/${clientId}/coordinates`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -86,35 +127,30 @@ async function saveClientCoordinates(clientId: string, coordinates: Coordinates)
   }).catch(() => null)
 }
 
-function formatDistance(value: number | null) {
-  if (value === null) return 'Sem km'
-  if (value < 1) return `${Math.round(value * 1000)} m`
-  return `${value.toFixed(value < 10 ? 1 : 0)} km`
-}
-
-function cachedClientCoordinates(client: ClientMapClient): Coordinates | null {
+function cachedClientCoordinates(client: ClientMapClient): MapCoordinates | null {
   return Number.isFinite(client.latitude) && Number.isFinite(client.longitude)
     ? { lat: Number(client.latitude), lon: Number(client.longitude) }
     : null
 }
 
-function initializeClient(client: ClientMapClient, origin: Coordinates | null): LocatedClient {
+function initializeClient(client: ClientMapClient): LocatedClient {
   const coordinates = cachedClientCoordinates(client)
+  const { houseNumber, zipCode, city, state } = client.mapAddress
+  const canLocate = Boolean(zipCode || (city && state))
+  let status: LocatedClient['status'] = canLocate ? 'loading' : 'missing-address'
+  if (coordinates) status = houseNumber ? 'ready' : 'approximate'
   return {
     ...client,
     coordinates,
-    distanceKm: origin && coordinates ? distanceKm(origin, coordinates) : null,
-    status: coordinates ? 'ready' : client.address ? 'loading' : 'missing-address',
+    status,
   }
 }
 
 export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
   const [vertexAddress, setVertexAddress] = useState(DEFAULT_VERTEX_ADDRESS)
   const [addressDraft, setAddressDraft] = useState(DEFAULT_VERTEX_ADDRESS)
-  const [vertexLocation, setVertexLocation] = useState<Coordinates | null>(DEFAULT_VERTEX_COORDINATES)
-  const [locatedClients, setLocatedClients] = useState<LocatedClient[]>(
-    clients.map((client) => initializeClient(client, DEFAULT_VERTEX_COORDINATES))
-  )
+  const [vertexLocation, setVertexLocation] = useState<MapCoordinates | null>(DEFAULT_VERTEX_COORDINATES)
+  const [locatedClients, setLocatedClients] = useState(() => clients.map(initializeClient))
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -123,7 +159,7 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
     if (!saved) return
 
     try {
-      const parsed = JSON.parse(saved) as { address?: string; coordinates?: Coordinates }
+      const parsed = JSON.parse(saved) as { address?: string; coordinates?: MapCoordinates }
       window.setTimeout(() => {
         if (parsed.address) {
           setVertexAddress(parsed.address)
@@ -154,53 +190,49 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
   }, [vertexAddress, vertexLocation])
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
 
     async function locateClients() {
-      const initialized = clients.map((client) => initializeClient(client, vertexLocation))
+      const initialized = clients.map(initializeClient)
       const pending = initialized.filter((client) => client.status === 'loading')
       setLocatedClients(initialized)
       setLoading(pending.length > 0)
 
       for (const [index, client] of pending.entries()) {
-        const coordinates = await geocodeAddress(client.address || '').catch(() => null)
-        if (cancelled) return
-        if (coordinates) void saveClientCoordinates(client.id, coordinates)
+        if (controller.signal.aborted) return
+        const located = await locateClient(client, controller.signal)
+        if (controller.signal.aborted) return
+        if (located.status === 'ready' && located.coordinates) void saveClientCoordinates(client.id, located.coordinates)
 
-        setLocatedClients((current) => current.map((item) => (
-          item.id === client.id
-            ? {
-                ...item,
-                coordinates,
-                distanceKm: vertexLocation && coordinates ? distanceKm(vertexLocation, coordinates) : null,
-                status: coordinates ? 'ready' : 'not-found',
-              }
-            : item
-        )))
+        setLocatedClients((current) => current.map((item) => item.id === client.id ? located : item))
 
         if (index < pending.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, 1600))
         }
       }
 
-      if (!cancelled) setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
 
     locateClients()
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
-  }, [clients, vertexLocation])
+  }, [clients])
 
-  const readyClients = useMemo(
-    () =>
-      locatedClients
-        .filter((client) => client.coordinates)
-        .sort((a, b) => (a.distanceKm ?? Number.MAX_VALUE) - (b.distanceKm ?? Number.MAX_VALUE)),
-    [locatedClients]
+  const sortedClients = useMemo(
+    () => locatedClients
+      .map((client) => ({
+        ...client,
+        distanceKm: client.coordinates && vertexLocation ? distanceKm(vertexLocation, client.coordinates) : null,
+      }))
+      .sort((a, b) => (a.distanceKm ?? Number.MAX_VALUE) - (b.distanceKm ?? Number.MAX_VALUE)),
+    [locatedClients, vertexLocation]
   )
 
+  const mappedClients = useMemo(() => sortedClients.filter((client) => client.coordinates), [sortedClients])
+  const approximateCount = mappedClients.filter((client) => client.status === 'approximate').length
   const unresolvedCount = locatedClients.filter((client) => client.status === 'missing-address' || client.status === 'not-found').length
 
   const saveVertexAddress = async () => {
@@ -223,9 +255,9 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
     setMessage('Endereço da Vertex salvo neste computador.')
   }
 
-  const routeHref = useCallback((client: LocatedClient) => {
+  const routeHref = useCallback((client: Pick<LocatedClient, 'coordinates' | 'address'>) => {
     const origin = vertexLocation ? `${vertexLocation.lat},${vertexLocation.lon}` : vertexAddress
-    const destination = client.coordinates ? `${client.coordinates.lat},${client.coordinates.lon}` : client.address || client.name
+    const destination = client.coordinates ? `${client.coordinates.lat},${client.coordinates.lon}` : client.address || ''
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
   }, [vertexAddress, vertexLocation])
 
@@ -234,7 +266,7 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
       <InteractiveClientMap
         vertexAddress={vertexAddress}
         vertexLocation={vertexLocation || DEFAULT_VERTEX_COORDINATES}
-        clients={readyClients}
+        clients={mappedClients}
         routeHref={routeHref}
       />
 
@@ -264,11 +296,17 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
         </div>
 
         <div className="mb-3 rounded-lg border border-[#E8E8E8] bg-[#FAFAFA] p-3">
-          <p className="text-xs text-[#6B7280]">
-            {readyClients.length} cliente{readyClients.length !== 1 ? 's' : ''} no mapa
-            {unresolvedCount > 0 ? `, ${unresolvedCount} sem localização precisa` : ''}
-            {loading ? ', atualizando...' : ''}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B7280]" role="status">
+            <span>{mappedClients.length} no mapa</span>
+            {approximateCount > 0 && (
+              <span className="inline-flex items-center gap-1 font-medium text-blue-800">
+                <span className="h-2 w-2 rounded-full bg-blue-700" aria-hidden="true" />
+                {approximateCount} com localização aproximada
+              </span>
+            )}
+            {unresolvedCount > 0 && <span>{unresolvedCount} sem ponto no mapa</span>}
+            {loading && <span>Localizando clientes…</span>}
+          </div>
           {message && <p className="mt-1 text-xs font-medium text-[#FF6B00]">{message}</p>}
         </div>
 
@@ -277,46 +315,57 @@ export function ClientMap({ clients }: { clients: ClientMapClient[] }) {
             <div className="p-5 text-center text-sm text-[#9E9E9E]">Nenhum cliente cadastrado.</div>
           ) : (
             <div className="divide-y divide-[#F0F0F0]">
-              {locatedClients
-                .slice()
-                .sort((a, b) => (a.distanceKm ?? Number.MAX_VALUE) - (b.distanceKm ?? Number.MAX_VALUE))
+              {sortedClients
                 .map((client, index) => (
                   <div key={client.id} className="flex items-start gap-3 p-3">
                     <div
                       className={cn(
                         'mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold',
-                        client.status === 'ready' ? 'bg-[#121212] text-white' : 'bg-[#F0F0F0] text-[#9E9E9E]'
+                        client.status === 'ready' && 'bg-[#121212] text-white',
+                        client.status === 'approximate' && 'bg-blue-700 text-white',
+                        !client.coordinates && 'bg-[#F0F0F0] text-[#6B7280]'
                       )}
                     >
-                      {client.status === 'ready' ? index + 1 : <MapPin size={13} />}
+                      {client.coordinates ? index + 1 : <MapPin size={13} />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-semibold text-[#121212]">{client.name}</p>
                         <span className="flex-shrink-0 text-xs font-semibold text-[#FF6B00]">
-                          {client.status === 'loading' ? '...' : formatDistance(client.distanceKm)}
+                          {formatClientMapDistance(client.distanceKm, client.status === 'approximate')}
                         </span>
                       </div>
                       <p className="mt-0.5 line-clamp-2 text-xs text-[#6B7280]">
-                        {client.address || 'Sem endereço cadastrado'}
+                        {client.status === 'approximate' && client.areaLabel
+                          ? client.areaLabel
+                          : client.address || 'Sem endereço cadastrado'}
                       </p>
+                      {client.status === 'approximate' && (
+                        <p className="mt-1 text-xs font-medium text-blue-800">Localização aproximada</p>
+                      )}
                       <div className="mt-2 flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[#9E9E9E]">
                           {client.projectsCount} projeto{client.projectsCount !== 1 ? 's' : ''}
                         </span>
-                        <a
+                        {client.status === 'ready' ? <a
                           href={routeHref(client)}
                           target="_blank"
                           rel="noreferrer"
-                          className={cn(
-                            'inline-flex items-center gap-1 text-xs font-medium text-[#FF6B00] hover:underline',
-                            client.status !== 'ready' && 'pointer-events-none text-[#BDBDBD]'
-                          )}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6B00] hover:underline"
                         >
                           <Route size={13} />
                           Rota
                           <ExternalLink size={11} />
-                        </a>
+                        </a> : client.status === 'loading' ? (
+                          <span className="text-xs text-[#6B7280]">Localizando…</span>
+                        ) : (
+                          <Link
+                            href={`/dashboard/clients/${encodeURIComponent(client.id)}`}
+                            className="text-xs font-medium text-blue-800 hover:underline"
+                          >
+                            Ver cadastro
+                          </Link>
+                        )}
                       </div>
                     </div>
                   </div>

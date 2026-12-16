@@ -2,34 +2,24 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'
+import { formatClientMapDistance, type MapCoordinates } from '@/lib/client-map-location'
 import 'leaflet/dist/leaflet.css'
-
-type Coordinates = {
-  lat: number
-  lon: number
-}
 
 type MapClient = {
   id: string
   name: string
   address: string | null
-  projectsCount: number
-  coordinates: Coordinates | null
+  coordinates: MapCoordinates | null
   distanceKm: number | null
-  status: 'ready' | 'missing-address' | 'not-found' | 'loading'
+  status: 'ready' | 'approximate' | 'missing-address' | 'not-found' | 'loading'
+  areaLabel?: string
 }
 
 type InteractiveClientMapProps = {
   vertexAddress: string
-  vertexLocation: Coordinates
+  vertexLocation: MapCoordinates
   clients: MapClient[]
   routeHref: (client: MapClient) => string
-}
-
-function formatDistance(value: number | null) {
-  if (value === null) return 'Sem km'
-  if (value < 1) return `${Math.round(value * 1000)} m`
-  return `${value.toFixed(value < 10 ? 1 : 0)} km`
 }
 
 function escapeHtml(value: string) {
@@ -114,23 +104,35 @@ export function InteractiveClientMap({
       clients.forEach((client, index) => {
         if (!client.coordinates) return
 
+        const approximate = client.status === 'approximate'
         const clientLatLng: [number, number] = [client.coordinates.lat, client.coordinates.lon]
+        const pinClass = approximate ? ' vertex-map-marker__pin--approximate' : ''
         const markerIcon = L.divIcon({
           className: 'vertex-map-marker',
-          html: `<div class="vertex-map-marker__pin">${index + 1}</div>`,
+          html: `<div class="vertex-map-marker__pin${pinClass}">${index + 1}</div>`,
           iconSize: [34, 34],
           iconAnchor: [17, 17],
         })
 
+        const label = approximate ? `${client.name} — Localização aproximada` : client.name
+        const address = (approximate ? client.areaLabel : null) || client.address || 'Sem endereço cadastrado'
+        const distance = formatClientMapDistance(client.distanceKm, approximate)
+        const link = approximate
+          ? `<a href="/dashboard/clients/${encodeURIComponent(client.id)}">Ver cadastro</a>`
+          : `<a href="${escapeHtml(routeHref(client))}" target="_blank" rel="noreferrer">Abrir rota</a>`
+
         L.marker(clientLatLng, {
           icon: markerIcon,
-          title: client.name,
-          alt: client.name,
+          title: label,
+          alt: label,
           // Keep the pin under the pointer until the click opens and positions its popup.
           autoPanOnFocus: false,
         })
           .bindPopup(
-            `<strong>${escapeHtml(client.name)}</strong><br>${escapeHtml(client.address || 'Sem endereço cadastrado')}<br><span>${formatDistance(client.distanceKm)}</span><br><a href="${escapeHtml(routeHref(client))}" target="_blank" rel="noreferrer">Abrir rota</a>`
+            `<strong>${escapeHtml(client.name)}</strong><br>${escapeHtml(address)}<br>` +
+              (approximate ? '<strong>Localização aproximada</strong><br>' : '') +
+              (distance ? `<span>${distance}</span><br>` : '') +
+              link
           )
           .addTo(clientLayer)
 

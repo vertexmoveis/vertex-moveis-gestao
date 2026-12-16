@@ -6,6 +6,7 @@ import { getClientIp, requireAuth, serviceUnavailable } from '@/lib/security'
 import { rateLimit, RateLimitUnavailableError } from '@/lib/rate-limit'
 import { clientWhereForUser } from '@/lib/client-access'
 import { CLIENT_RELATIONSHIP_STAGES } from '@/lib/client-relationship'
+import { getClientMapAddress } from '@/lib/client-map-location'
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth()
@@ -89,7 +90,8 @@ export async function GET(req: NextRequest) {
     clients: clients.map((client) => ({
       id: client.id,
       name: client.name,
-      address: formatClientAddress(client),
+      address: (!client.street?.trim() && client.address?.trim()) || formatClientAddress(client),
+      mapAddress: getClientMapAddress(client),
       latitude: client.latitude,
       longitude: client.longitude,
       relationshipStage: client.relationshipStage,
