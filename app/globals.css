@@ -110,6 +110,11 @@
   box-shadow: 0 8px 18px rgb(18 18 18 / 22%);
 }
 
+.vertex-map-marker__pin--approximate {
+  background: #1d4ed8;
+  border-style: dashed;
+}
+
 .vertex-map-marker__pin--origin {
   width: 42px;
   height: 42px;
