@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -51,15 +51,18 @@ export function InteractiveClientMap({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Leaflet.Map | null>(null)
   const dataLayerRef = useRef<Leaflet.LayerGroup | null>(null)
+  const [mapError, setMapError] = useState(false)
 
   useEffect(() => {
     let disposed = false
-    let resizeFrame = 0
-    let resizeTimer: number | null = null
 
     async function renderMap() {
-      const L = await import('leaflet')
-      await import('leaflet.markercluster')
+      const leaflet = await import('leaflet')
+      // MarkerCluster extends the Leaflet object, which bundlers can wrap in an import namespace.
+      const L = (leaflet as typeof Leaflet & { default?: typeof Leaflet }).default ?? leaflet
+      await import('leaflet.markercluster').catch((error: unknown) => {
+        console.warn('Não foi possível carregar o agrupamento dos marcadores.', error)
+      })
 
       if (disposed || !containerRef.current) return
 
@@ -89,22 +92,24 @@ export function InteractiveClientMap({
         iconAnchor: [21, 21],
       })
 
-      L.marker([vertexLocation.lat, vertexLocation.lon], { icon: vertexIcon })
+      L.marker([vertexLocation.lat, vertexLocation.lon], { icon: vertexIcon, autoPanOnFocus: false })
         .bindPopup(`<strong>Vertex Móveis</strong><br>${escapeHtml(vertexAddress)}`)
         .addTo(dataLayer)
 
       const bounds = L.latLngBounds([[vertexLocation.lat, vertexLocation.lon]])
-      const markerCluster = L.markerClusterGroup({
-        showCoverageOnHover: false,
-        maxClusterRadius: 46,
-        iconCreateFunction: (cluster) => L.divIcon({
-          className: 'vertex-map-cluster',
-          html: `<div class="vertex-map-cluster__pin">${cluster.getChildCount()}</div>`,
-          iconSize: [40, 40],
-          iconAnchor: [20, 20],
-        }),
-      })
-      markerCluster.addTo(dataLayer)
+      const clientLayer = typeof L.markerClusterGroup === 'function'
+        ? L.markerClusterGroup({
+          showCoverageOnHover: false,
+          maxClusterRadius: 46,
+          iconCreateFunction: (cluster) => L.divIcon({
+            className: 'vertex-map-cluster',
+            html: `<div class="vertex-map-cluster__pin">${cluster.getChildCount()}</div>`,
+            iconSize: [40, 40],
+            iconAnchor: [20, 20],
+          }),
+        })
+        : L.layerGroup()
+      clientLayer.addTo(dataLayer)
 
       clients.forEach((client, index) => {
         if (!client.coordinates) return
@@ -117,38 +122,46 @@ export function InteractiveClientMap({
           iconAnchor: [17, 17],
         })
 
-        L.marker(clientLatLng, { icon: markerIcon })
+        L.marker(clientLatLng, {
+          icon: markerIcon,
+          title: client.name,
+          alt: client.name,
+          // Keep the pin under the pointer until the click opens and positions its popup.
+          autoPanOnFocus: false,
+        })
           .bindPopup(
             `<strong>${escapeHtml(client.name)}</strong><br>${escapeHtml(client.address || 'Sem endereço cadastrado')}<br><span>${formatDistance(client.distanceKm)}</span><br><a href="${escapeHtml(routeHref(client))}" target="_blank" rel="noreferrer">Abrir rota</a>`
           )
-          .addTo(markerCluster)
+          .addTo(clientLayer)
 
         bounds.extend(clientLatLng)
       })
 
-      const fitMap = () => {
-        map.invalidateSize()
-        if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [42, 42], maxZoom: 15 })
-        }
+      map.invalidateSize({ pan: false })
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 15, animate: false })
       }
-
-      fitMap()
-      resizeFrame = window.requestAnimationFrame(fitMap)
-      resizeTimer = window.setTimeout(fitMap, 250)
+      setMapError(false)
     }
 
-    renderMap()
+    void renderMap().catch((error: unknown) => {
+      if (disposed) return
+      console.error('Não foi possível abrir o mapa de clientes.', error)
+      setMapError(true)
+    })
 
     return () => {
       disposed = true
-      if (resizeFrame) window.cancelAnimationFrame(resizeFrame)
-      if (resizeTimer) window.clearTimeout(resizeTimer)
     }
   }, [clients, routeHref, vertexAddress, vertexLocation])
 
   useEffect(() => {
+    const container = containerRef.current
+    const resize = new ResizeObserver(() => mapRef.current?.invalidateSize({ pan: false }))
+    if (container) resize.observe(container)
+
     return () => {
+      resize.disconnect()
       dataLayerRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
@@ -158,10 +171,16 @@ export function InteractiveClientMap({
   return (
     <div className="relative h-full min-h-[430px] overflow-hidden rounded-lg border border-[#E8E8E8]">
       <div ref={containerRef} className="h-full min-h-[430px] w-full" />
-      <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-lg border border-[#E8E8E8] bg-white/95 px-3 py-2 shadow-sm">
-        <p className="text-[11px] font-semibold uppercase text-[#9E9E9E]">Origem</p>
-        <p className="max-w-[260px] truncate text-xs font-semibold text-[#121212]">{vertexAddress}</p>
-      </div>
+      {mapError ? (
+        <p role="status" className="absolute inset-x-3 bottom-3 z-[500] rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Não foi possível abrir o mapa. Feche e abra novamente para tentar.
+        </p>
+      ) : (
+        <div className="pointer-events-none absolute right-3 top-3 z-[500] max-w-[calc(100%-4rem)] rounded-lg border border-[#E8E8E8] bg-white/95 px-3 py-2 shadow-sm">
+          <p className="text-[11px] font-semibold uppercase text-[#9E9E9E]">Origem</p>
+          <p className="max-w-[260px] truncate text-xs font-semibold text-[#121212]">{vertexAddress}</p>
+        </div>
+      )}
     </div>
   )
 }
