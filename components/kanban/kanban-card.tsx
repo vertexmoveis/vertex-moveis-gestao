@@ -141,7 +141,7 @@ export function KanbanCard({
 
         <div className="mt-2.5 space-y-1.5">
           {attention.hasCustomerSitePause ? <ProductionPauseSummary project={project} /> : null}
-          {attention.awaitingBoletoPayment ? <BoletoPaymentPauseSummary note={project.boletoProductionPending || project.productionBlockReason} /> : null}
+          {attention.awaitingBoletoPayment ? <BoletoPaymentPauseSummary note={project.productionBlockReason} /> : null}
           {attention.blocked ? (
             <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800">
               <LockKeyhole size={11} className="shrink-0" />

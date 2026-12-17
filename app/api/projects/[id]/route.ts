@@ -4,10 +4,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { BOLETO_PAYMENT_BLOCK_KIND, BOLETO_PAYMENT_PAUSE_LABEL, productionPauseFields } from '@/lib/production-pause'
-import {
-  assertBoletoProductionRelease, boletoProductionSelect, BoletoProductionConflict,
-  getBoletoProductionRelease, needsBoletoProductionRelease, needsBoletoStatusRelease,
-} from '@/lib/boleto-production-release'
 import { projectPatchSchema, projectUpdateSchema } from '@/lib/schemas'
 import {
   buildPaymentSchedule,
@@ -92,7 +88,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       managerId: true,
       downPayment: true,
       paymentConfirmedAt: true,
-      ...boletoProductionSelect,
+      payments: { select: { type: true, amount: true, paidAt: true, dueDate: true } },
     },
   })
   if (!access) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -253,7 +249,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     downPayment: access.downPayment,
     payments: access.payments,
   })
-  const boletoRelease = getBoletoProductionRelease(access)
   const contractReadiness = getProjectContractReadiness({
     createdAt: project.createdAt,
     requirement: project.contractRequirement as 'REQUIRED' | 'OPTIONAL_LEGACY' | 'WAIVED',
@@ -275,7 +270,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     paymentConfirmedAt: project.paymentConfirmedAt?.toISOString() || null,
     downPayment: moneyValue(access.downPayment),
     financialReady: financialReadiness.ready,
-    boletoRelease,
     contractStatus,
     contractRequirement: project.contractRequirement as 'REQUIRED' | 'OPTIONAL_LEGACY' | 'WAIVED',
     contractViewedAt: currentContract?.viewedAt?.toISOString() || null,
@@ -327,7 +321,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     canOverridePhase: auth.user.role === 'ADMIN',
     workflow: {
       financial: financialReadiness,
-      boletoRelease,
       contract: contractReadiness,
       nextAction: getProjectNextAction(phaseTasks, currentPhase),
       blockers: phaseBlockers,
@@ -436,8 +429,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
       if (existing.workflowVersion >= 2 && (stage !== existing.stage || input.status !== existing.status)) throw new PaymentScheduleConflictError('Avance o projeto pelo painel de etapas para conferir as pendências.')
       if (existing.workflowVersion >= 2 && (input.paymentConfirmedAt?.toISOString().slice(0, 10) || null) !== (existing.paymentConfirmedAt?.toISOString().slice(0, 10) || null)) throw new PaymentScheduleConflictError('Registre ou reabra recebimentos no Financeiro.')
-      const releasingProduction = needsBoletoProductionRelease(existing.stage, stage) || needsBoletoStatusRelease(existing.status, input.status)
-      if (releasingProduction) await assertBoletoProductionRelease(tx, id)
 
       const productionDates = calculateProjectProductionDates({
         approvalDate: existing.workflowVersion >= 2 ? existing.paymentConfirmedAt : input.paymentConfirmedAt || input.approvalDate,
@@ -579,7 +570,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         }
       }
 
-      if (releasingProduction) await assertBoletoProductionRelease(tx, id)
       await ensureProjectChecklist(id, tx)
 
       if (existing.status !== updatedProject.status || existing.stage !== updatedProject.stage) {
@@ -662,7 +652,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       contractRevisionChanges: project.contractRevisionChanges,
     })
   } catch (error) {
-    if (error instanceof BoletoProductionConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof PaymentScheduleConflictError) {
       const status = error.message === 'Projeto não encontrado.' ? 404 : 409
       return NextResponse.json({ error: error.message }, { status })
@@ -849,20 +838,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const project = await prisma.$transaction(async (tx) => {
-      if (nextStage || parsed.data.status || productionBlocked !== undefined) {
-        const [current] = await tx.$queryRaw<Array<{ stage: string; status: string; productionBlockKind: string | null; managerId: string | null }>>`
-          SELECT "stage", "status", "productionBlockKind", "managerId" FROM "Project"
-          WHERE "id" = ${id} AND "archivedAt" IS NULL FOR UPDATE`
-        if (!current || !canAccessProject(auth.user, current.managerId) || current.stage !== existing.stage) {
-          throw new BoletoProductionConflict('O projeto foi atualizado. Recarregue a página antes de alterar a etapa.')
-        }
-        const removingBoletoBlock = current.productionBlockKind === BOLETO_PAYMENT_BLOCK_KIND &&
-          (productionBlocked === false || (productionBlocked === true && productionBlockKind === null))
-        if (removingBoletoBlock || needsBoletoProductionRelease(current.stage, nextStage || null)
-          || needsBoletoStatusRelease(current.status, parsed.data.status)) {
-          await assertBoletoProductionRelease(tx, id)
-        }
-      }
       const updatedProject = await tx.project.update({
         where: { id },
         data,
@@ -959,8 +934,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       contractWaivedAt: project.contractWaivedAt?.toISOString() || null,
       contractWaivedReason: project.contractWaivedReason,
     })
-  } catch (error) {
-    if (error instanceof BoletoProductionConflict) return NextResponse.json({ error: error.message }, { status: 409 })
+  } catch {
     return serverError()
   }
 }

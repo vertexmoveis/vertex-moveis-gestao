@@ -10,7 +10,6 @@ import { COMPANY_PROFILE_ID, DEFAULT_COMPANY_PROFILE } from '@/lib/company-profi
 import { getProductionCapacityWeeks } from '@/lib/production-capacity'
 import { toDateOnlyUtc } from '@/lib/date-only'
 import { productionPauseFields, serializeProductionPause } from '@/lib/production-pause'
-import { boletoProductionSelect, getBoletoProductionRelease } from '@/lib/boleto-production-release'
 import { installationForecastFromNote, installationForecastNotes } from '@/lib/installation-forecast'
 
 type DashboardUser = { id?: string; role?: string }
@@ -55,7 +54,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       startDate: true,
       estimatedEndDate: true,
       actualEndDate: true,
-      ...boletoProductionSelect,
+      value: isAdmin,
       productionCost: isAdmin,
       downPayment: isAdmin,
       downPaymentDate: isAdmin,
@@ -66,6 +65,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
       notes: installationForecastNotes,
       productionBlockedAt: true,
       productionBlockReason: true,
+      productionBlockKind: true,
       ...productionPauseFields,
       stageDeadlineDate: true,
       _count: {
@@ -87,16 +87,13 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
   return {
     limited: projects.length > PRODUCTION_PROJECT_LIMIT,
     projects: projects.slice(0, PRODUCTION_PROJECT_LIMIT).map(({
-      customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, notes, payments, paymentMethod, ...p
-    }) => {
-      const boletoRelease = getBoletoProductionRelease({ ...p, payments, paymentMethod })
-      return {
+      customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate, notes, ...p
+    }) => ({
         ...p,
         internalNotes: null,
         installationForecast: p.stage === 'COMPLETED' ? null : installationForecastFromNote(notes[0]?.content),
         productionBlockedAt: p.productionBlockedAt?.toISOString() || null,
         productionBlockReason: p.productionBlockReason,
-        boletoProductionPending: boletoRelease && !boletoRelease.ready ? boletoRelease.detail : null,
         productionPause: serializeProductionPause({ customerSitePausedAt, customerSitePauseNote, customerSiteReviewDate }),
         stageDeadlineDate: p.stageDeadlineDate?.toISOString() || null,
         pendingMaterialCount: p._count.materials,
@@ -127,8 +124,7 @@ async function getProjects(user: DashboardUser): Promise<{ projects: ProjectData
         actualEndDate: p.actualEndDate?.toISOString() || null,
         createdAt: p.createdAt.toISOString(),
         updatedAt: p.updatedAt.toISOString(),
-      }
-    }),
+    })),
   }
 }
 
