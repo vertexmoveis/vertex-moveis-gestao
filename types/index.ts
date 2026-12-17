@@ -249,7 +249,6 @@ export interface ProjectData {
   productionPause?: ProductionPauseData | null
   productionBlockReason?: string | null
   productionBlockKind?: 'AWAITING_BOLETO_PAYMENT' | null
-  boletoProductionPending?: string | null
   stageDeadlineDate?: string | null
   pendingMaterialCount?: number
   environments?: ProjectEnvironmentData[]
