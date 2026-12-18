@@ -36,7 +36,10 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
+import { Modal } from '@/components/ui/modal'
+import { Button } from '@/components/ui/button'
 import { KanbanColumn } from './kanban-column'
 import { KanbanCard } from './kanban-card'
 import { ProductionList } from './production-list'
@@ -66,6 +69,17 @@ import {
 } from '@/types'
 
 const STAGES = PRODUCTION_STAGE_FLOW
+const compactBoardQuery = '(max-width: 1023px)'
+
+function subscribeToBoardWidth(onChange: () => void) {
+  const media = window.matchMedia(compactBoardQuery)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+function isCompactBoard() {
+  return window.matchMedia(compactBoardQuery).matches
+}
 
 const STAGE_COLORS: Record<ProductionStage, string> = {
   PENDING_START: '#888888',
@@ -163,9 +177,13 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
   const deferredQuery = useDeferredValue(query)
   const [managerId, setManagerId] = useState('ALL')
   const [attentionFilter, setAttentionFilter] = useState(initialAttentionFilter)
-  const [viewMode, setViewMode] = useState<ProductionViewMode>('BOARD')
+  const compactBoard = useSyncExternalStore(subscribeToBoardWidth, isCompactBoard, () => false)
+  const defaultView = compactBoard ? 'LIST' : 'BOARD'
+  const [chosenView, setViewMode] = useState<ProductionViewMode | null>(null)
+  const viewMode = chosenView ?? defaultView
   const [projectFilter, setProjectFilter] = useState<'ALL' | 'ACTIVE' | 'COMPLETED'>('ACTIVE')
-  const [showEmptyStages, setShowEmptyStages] = useState(true)
+  const [chosenEmptyStages, setShowEmptyStages] = useState<boolean | null>(null)
+  const showEmptyStages = chosenEmptyStages ?? !compactBoard
   const [summaryOpen, setSummaryOpen] = useState(initialAttentionFilter === 'CUSTOMER_SITE')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [dialog, setDialog] = useState<ActionDialog | null>(null)
@@ -188,15 +206,6 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
     const timeout = window.setTimeout(() => setNotice(null), 4500)
     return () => window.clearTimeout(timeout)
   }, [notice])
-
-  useEffect(() => {
-    if (!dialog) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDialog(null)
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [dialog])
 
   const managers = useMemo(() => {
     const unique = new Map<string, string>()
@@ -223,6 +232,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
     return baseFilteredProjects.reduce(
       (result, project) => {
         const state = getProductionProjectState(project, today)
+        if (state.needsAttention) result.attention += 1
         if (state.overdue) result.overdue += 1
         if (state.blocked) result.blocked += 1
         if (state.hasCustomerSitePause) result.customerSite += 1
@@ -231,7 +241,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
         if (state.noDeadline) result.noDeadline += 1
         return result
       },
-      { overdue: 0, blocked: 0, customerSite: 0, boletoPayment: 0, dueSoon: 0, noDeadline: 0 },
+      { attention: 0, overdue: 0, blocked: 0, customerSite: 0, boletoPayment: 0, dueSoon: 0, noDeadline: 0 },
     )
   }, [baseFilteredProjects, today])
 
@@ -513,7 +523,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
     setManagerId('ALL')
     setAttentionFilter('ALL')
     setProjectFilter('ALL')
-    setViewMode('BOARD')
+    setViewMode(null)
   }
 
   const renderBoard = () => {
@@ -535,7 +545,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             title="Voltar colunas"
             disabled={!canScrollLeft}
             onClick={() => scrollBoard('left')}
-            className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#E0E0E0] bg-white shadow-md transition-all hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:pointer-events-none disabled:opacity-0"
+            className="absolute left-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#E0E0E0] bg-white shadow-md transition-all hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] disabled:pointer-events-none disabled:opacity-0"
           >
             <ChevronLeft size={18} />
           </button>
@@ -545,7 +555,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             tabIndex={0}
             role="region"
             aria-label="Quadro de produção: role horizontalmente para ver todas as etapas"
-            className="absolute inset-0 overflow-x-auto overflow-y-hidden pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+            className="absolute inset-0 overflow-x-auto overflow-y-hidden pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
           >
             <div className={cn(
               'flex h-full min-w-max items-stretch gap-3',
@@ -582,7 +592,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             title="Avançar colunas"
             disabled={!canScrollRight}
             onClick={() => scrollBoard('right')}
-            className="absolute right-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#E0E0E0] bg-white shadow-md transition-all hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:pointer-events-none disabled:opacity-0"
+            className="absolute right-2 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#E0E0E0] bg-white shadow-md transition-all hover:bg-[#F5F5F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] disabled:pointer-events-none disabled:opacity-0"
           >
             <ChevronRight size={18} />
           </button>
@@ -601,9 +611,9 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="shrink-0 border-b border-[#E7E7E7]">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-          <div className="flex items-center gap-1" role="group" aria-label="Filtrar pedidos">
+      <div className="shrink-0 rounded-xl border border-[var(--vertex-divider)] bg-white px-3 pt-1 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--vertex-divider)] pb-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar pedidos">
             {([
               { value: 'ALL', label: 'Geral' },
               { value: 'ACTIVE', label: 'Em andamento' },
@@ -611,28 +621,28 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             ] as const).map((filter) => (
               <button key={filter.value} type="button" aria-pressed={projectFilter === filter.value}
                 onClick={() => setProjectFilter(filter.value)}
-                className={cn('border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
+                className={cn('min-h-11 rounded-t-md border-b-2 px-2 py-2.5 text-sm font-medium sm:px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
                   projectFilter === filter.value ? 'border-[#FF6B00] text-[#B84D00]' : 'border-transparent text-[#666] hover:text-[#222]')}>
                 {filter.label}
               </button>
             ))}
-            <span className="ml-2 rounded-full bg-orange-50 px-2.5 py-1 text-xs text-[#B84D00]" role="status">{visibleProjects.length} pedido{visibleProjects.length === 1 ? '' : 's'}</span>
+
           </div>
           <button type="button" onClick={() => setSummaryOpen((current) => !current)} aria-expanded={summaryOpen}
-            className="rounded-md px-3 py-2 text-xs font-medium text-[#666] hover:bg-white focus-visible:ring-2 focus-visible:ring-[#FF6B00]">
-            {summaryOpen ? 'Ocultar resumo' : 'Indicadores e capacidade'}
+            className="rounded-md px-3 py-2 text-xs font-medium text-[#666] hover:bg-white focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]">
+            {summaryOpen ? 'Ocultar indicadores' : 'Indicadores e capacidade'}
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2 pb-3">
-          <label className="relative min-w-[240px] flex-1">
+        <div className="flex flex-wrap items-center gap-2 py-3">
+          <label className="relative w-full min-w-0 lg:w-auto lg:min-w-48 lg:flex-1">
             <span className="sr-only">Buscar projeto, cliente ou ambiente</span>
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#777]" />
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--vertex-muted)]" />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar projeto, cliente ou ambiente"
-              className="h-10 w-full rounded-md border border-[#D9D9D9] bg-white pl-9 pr-3 text-xs outline-none transition-colors placeholder:text-[#999] focus:border-[#FF6B00] focus:ring-2 focus:ring-orange-100"
+              className="min-h-11 w-full rounded-lg border border-[var(--vertex-control-border)] bg-white pl-9 pr-3 text-sm placeholder:text-[var(--vertex-muted)] focus:border-[var(--vertex-action)]"
             />
           </label>
 
@@ -641,19 +651,19 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             onClick={() => setFiltersOpen((current) => !current)}
             aria-expanded={filtersOpen}
             className={cn(
-              'flex h-10 items-center gap-2 rounded-md border px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
+              'flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
               filtersOpen || managerId !== 'ALL'
                 ? 'border-[#FF6B00] bg-orange-50 text-[#B84D00]'
                 : 'border-[#D9D9D9] bg-white text-[#555] hover:bg-[#F7F7F7]',
             )}
           >
             <SlidersHorizontal size={15} /> Filtros
-            {managerId !== 'ALL' ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF6B00] px-1 text-[9px] text-white">1</span> : null}
+            {managerId !== 'ALL' ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--vertex-action)] px-1 text-xs text-white">1</span> : null}
           </button>
 
-          <div className="flex h-10 rounded-md border border-[#D9D9D9] bg-[#F7F7F7] p-0.5" role="group" aria-label="Modo de visualização">
+          <div className="inline-flex min-h-11 rounded-lg border border-[var(--vertex-divider)] bg-[var(--vertex-surface-subtle)] p-0.5" role="group" aria-label="Modo de visualização">
             <ViewButton icon={LayoutGrid} label="Quadro" active={viewMode === 'BOARD'} onClick={() => setViewMode('BOARD')} />
-            <ViewButton icon={AlertTriangle} label="Atenção" active={viewMode === 'ATTENTION'} onClick={() => setViewMode('ATTENTION')} />
+            <ViewButton icon={AlertTriangle} label="Atenção" count={stats.attention} active={viewMode === 'ATTENTION'} onClick={() => setViewMode('ATTENTION')} />
             <ViewButton icon={List} label="Lista" active={viewMode === 'LIST'} onClick={() => setViewMode('LIST')} />
           </div>
 
@@ -661,7 +671,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
             <label
               aria-label={showEmptyStages ? 'Ocultar etapas vazias' : 'Exibir etapas vazias'}
               title={showEmptyStages ? 'Ocultar etapas vazias' : 'Exibir etapas vazias'}
-              className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-[#D9D9D9] bg-white px-3 text-xs font-semibold text-[#555] hover:bg-[#F7F7F7] focus-within:ring-2 focus-within:ring-[#FF6B00]"
+              className="flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--vertex-divider)] bg-white px-3 text-sm font-semibold text-[#555] hover:bg-[#F7F7F7] focus-within:ring-2 focus-within:ring-[#FF6B00]"
             >
               <input
                 type="checkbox"
@@ -671,7 +681,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                 className="sr-only"
               />
               {showEmptyStages ? <Eye size={15} /> : <EyeOff size={15} />}
-              <span className="hidden xl:inline">{showEmptyStages ? 'Ocultar vazias' : `Exibir vazias${hiddenStageCount > 0 ? ` (${hiddenStageCount})` : ''}`}</span>
+              <span>{showEmptyStages ? 'Ocultar vazias' : `Exibir vazias${hiddenStageCount > 0 ? ` (${hiddenStageCount})` : ''}`}</span>
             </label>
           ) : null}
 
@@ -680,16 +690,16 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
               type="button"
               onClick={clearFilters}
               title="Limpar filtros"
-              className="flex h-10 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-[#666] hover:bg-[#F7F7F7] hover:text-[#FF6B00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+              className="flex h-10 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-[#666] hover:bg-[#F7F7F7] hover:text-[var(--vertex-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
             >
-              <X size={15} /> <span className="hidden xl:inline">Limpar</span>
+              <X size={15} /> <span>Limpar</span>
             </button>
           ) : null}
         </div>
 
         {filtersOpen ? (
           <div className="flex flex-wrap items-center gap-3 border-t border-[#EFEFEF] px-3 py-2">
-            <span className="text-[11px] font-semibold text-[#555]">Responsável</span>
+            <span className="text-xs font-semibold text-[#555]">Responsável</span>
             {managers.length > 1 ? (
               <select
                 value={managerId}
@@ -701,10 +711,15 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                 {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
               </select>
             ) : (
-              <span className="text-xs text-[#777]">Todos os responsáveis disponíveis já estão incluídos.</span>
+              <span className="text-xs text-[var(--vertex-muted)]">Todos os responsáveis disponíveis já estão incluídos.</span>
             )}
           </div>
         ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-[var(--vertex-muted)]">
+        <p role="status">{visibleProjects.length} {visibleProjects.length === 1 ? 'pedido' : 'pedidos'}</p>
+        {viewMode === 'ATTENTION' && <span>Projetos com prazos ou pendências a revisar</span>}
       </div>
 
       {summaryOpen ? <div className="shrink-0 space-y-3">
@@ -781,8 +796,8 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
         {visibleProjects.length === 0 ? (
           <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#D9D9D9] bg-white text-center">
             <Search size={22} className="mb-3 text-[#AAA]" />
-            <p className="text-sm font-semibold text-[#333]">Nenhum projeto encontrado</p>
-            <button type="button" onClick={clearFilters} className="mt-3 text-xs font-semibold text-[#FF6B00]">
+            <p className="text-sm font-semibold text-[#333]">{viewMode === 'ATTENTION' && !query && attentionFilter === 'ALL' && managerId === 'ALL' ? 'Nenhum pedido requer atenção' : 'Nenhum projeto encontrado'}</p>
+            <button type="button" onClick={clearFilters} className="mt-3 min-h-11 text-sm font-semibold text-[var(--vertex-action)]">
               Limpar filtros
             </button>
           </div>
@@ -813,28 +828,10 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
       ) : null}
 
       {dialog ? (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 p-4" onMouseDown={() => setDialog(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="production-dialog-title"
-            onMouseDown={(event) => event.stopPropagation()}
-            className="w-full max-w-md rounded-lg border border-[#E0E0E0] bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-[#E8E8E8] px-5 py-4">
-              <h2 id="production-dialog-title" className="text-base font-semibold text-[#121212]">
-                {dialog.type === 'MOVE'
-                  ? 'Confirmar mudança de etapa'
-                  : dialog.type === 'BLOCK'
-                    ? dialog.project.productionBlockedAt ? 'Gerenciar pendência' : 'Registrar pendência'
-                    : 'Prazo da etapa'}
-              </h2>
-              <button type="button" onClick={() => setDialog(null)} aria-label="Fechar" className="flex h-8 w-8 items-center justify-center hover:bg-[#F5F5F5]">
-                <X size={17} />
-              </button>
-            </div>
-
-            <div className="px-5 py-4">
+        <Modal open onClose={() => setDialog(null)}
+          title={dialog.type === 'MOVE' ? 'Confirmar mudança de etapa'
+            : dialog.type === 'BLOCK' ? (dialog.project.productionBlockedAt ? 'Gerenciar pendência' : 'Registrar pendência') : 'Prazo da etapa'}>
+          <div className="space-y-4">
               {dialog.type === 'MOVE' ? (
                 <p className="text-sm leading-6 text-[#555]">
                   Mover <strong className="text-[#121212]">{dialog.project.name}</strong> de{' '}
@@ -851,7 +848,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                       autoFocus
                       value={dialog.kind ?? ''}
                       onChange={event => setDialog({ ...dialog, kind: event.target.value === BOLETO_PAYMENT_BLOCK_KIND ? BOLETO_PAYMENT_BLOCK_KIND : null })}
-                      className="h-10 w-full rounded-md border border-[#D9D9D9] bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+                      className="h-10 w-full rounded-md border border-[#D9D9D9] bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
                     >
                       <option value="">Outro impedimento</option>
                       <option value={BOLETO_PAYMENT_BLOCK_KIND}>{BOLETO_PAYMENT_PAUSE_LABEL}</option>
@@ -885,7 +882,7 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
               ) : null}
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-[#E8E8E8] px-5 py-3">
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--vertex-divider)] pt-4">
               {dialog.type === 'BLOCK' && dialog.project.productionBlockedAt ? (
                 <button
                   type="button"
@@ -893,26 +890,22 @@ export function KanbanBoard({ initialProjects, referenceDate, capacityWeeks, ini
                     setDialog(null)
                     void persistProjectPatch(dialog.project, { productionBlocked: false }, `Produção de ${dialog.project.name} liberada.`)
                   }}
-                  className="mr-auto text-xs font-semibold text-[#555] hover:text-[#FF6B00]"
+                  className="mr-auto text-xs font-semibold text-[#555] hover:text-[var(--vertex-action)]"
                 >
                   Retomar
                 </button>
               ) : null}
-              <button type="button" onClick={() => setDialog(null)} className="h-9 border border-[#D9D9D9] px-4 text-xs font-semibold text-[#555] hover:bg-[#F5F5F5]">
-                Cancelar
-              </button>
-              <button
+              <Button type="button" variant="outline" onClick={() => setDialog(null)}>Cancelar</Button>
+              <Button
                 type="button"
                 onClick={submitDialog}
                 disabled={dialog.type === 'BLOCK' && !dialog.kind && !dialog.reason.trim()}
-                className="flex h-9 items-center gap-2 bg-[#FF6B00] px-4 text-xs font-semibold text-white hover:bg-[#E85F00] disabled:opacity-40"
               >
-                <Check size={14} />
+                <Check size={14} aria-hidden="true" />
                 {dialog.type === 'BLOCK' ? dialog.project.productionBlockedAt ? 'Salvar pendência' : 'Registrar' : 'Confirmar'}
-              </button>
+              </Button>
             </div>
-          </div>
-        </div>
+        </Modal>
       ) : null}
     </div>
   )
@@ -952,13 +945,13 @@ function MetricButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'flex min-h-14 items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors hover:border-[#CFCFCF] hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
-        value === 0 ? 'border-[#E7E7E7] bg-white text-[#777]' : tones[tone],
+        'flex min-h-14 items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors hover:border-[#CFCFCF] hover:bg-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
+        value === 0 ? 'border-[#E7E7E7] bg-white text-[var(--vertex-muted)]' : tones[tone],
         active && 'border-[#FF6B00] bg-orange-50/50 ring-1 ring-inset ring-[#FF6B00]',
       )}
     >
       <span className="flex items-center gap-2.5 text-xs font-semibold">
-        <span className={cn('flex h-8 w-8 items-center justify-center rounded-md', value === 0 ? 'bg-[#F3F3F3] text-[#777]' : iconTones[tone])}>
+        <span className={cn('flex h-8 w-8 items-center justify-center rounded-md', value === 0 ? 'bg-[#F3F3F3] text-[var(--vertex-muted)]' : iconTones[tone])}>
           <Icon size={15} />
         </span>
         {label}
@@ -971,11 +964,13 @@ function MetricButton({
 function ViewButton({
   icon: Icon,
   label,
+  count,
   active,
   onClick,
 }: {
   icon: typeof LayoutGrid
   label: string
+  count?: number
   active: boolean
   onClick: () => void
 }) {
@@ -984,14 +979,15 @@ function ViewButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      title={label}
+      aria-label={label}
       className={cn(
-        'flex h-full items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
+        'inline-flex min-h-10 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
         active ? 'bg-[#121212] text-white' : 'text-[#666] hover:bg-white',
       )}
     >
-      <Icon size={14} />
-      <span className="hidden lg:inline">{label}</span>
+      <Icon size={15} className="hidden sm:block" aria-hidden="true" />
+      {label}
+      {!!count && <span className={cn('rounded px-1 text-xs', active ? 'bg-white/20 text-white' : 'bg-[var(--vertex-attention-bg)] text-[var(--vertex-attention)]')} aria-hidden="true">{count}</span>}
     </button>
   )
 }

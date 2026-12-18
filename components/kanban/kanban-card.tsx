@@ -113,20 +113,20 @@ export function KanbanCard({
         <div className="flex items-start justify-between gap-2">
           <Link
             href={`/dashboard/projects/${project.id}`}
-            className="line-clamp-2 pt-1 text-sm font-semibold leading-5 text-[#121212] hover:text-[#FF6B00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+            className="line-clamp-2 pt-1 text-sm font-semibold leading-5 text-[#121212] hover:text-[var(--vertex-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
             onPointerDown={stopPointer}
           >
             {project.name}
           </Link>
           <div className="flex items-center gap-1">
-            {isPending ? <Loader2 size={14} className="animate-spin text-[#FF6B00]" /> : null}
+            {isPending ? <Loader2 size={14} className="animate-spin text-[var(--vertex-action)]" /> : null}
             {!isDragging ? (
               <button
                 type="button"
                 aria-label={`Mover ${project.name}`}
                 title="Arrastar projeto"
                 onPointerDown={stopPointer}
-                className="flex h-8 w-8 cursor-grab items-center justify-center rounded-md text-[#999] hover:bg-[#F5F5F5] hover:text-[#333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] active:cursor-grabbing"
+                className="flex h-8 w-8 cursor-grab items-center justify-center rounded-md text-[var(--vertex-muted)] hover:bg-[#F5F5F5] hover:text-[#333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] active:cursor-grabbing"
                 {...attributes}
                 {...listeners}
               >
@@ -137,13 +137,13 @@ export function KanbanCard({
         </div>
 
         <p className="mt-0.5 truncate text-[13px] text-[#666]">{project.client.name}</p>
-        {environmentNames ? <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#8A8A8A]">{environmentNames}</p> : null}
+        {environmentNames ? <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[var(--vertex-muted)]">{environmentNames}</p> : null}
 
         <div className="mt-2.5 space-y-1.5">
           {attention.hasCustomerSitePause ? <ProductionPauseSummary project={project} /> : null}
           {attention.awaitingBoletoPayment ? <BoletoPaymentPauseSummary note={project.productionBlockReason} /> : null}
           {attention.blocked ? (
-            <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800">
+            <div className="flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
               <LockKeyhole size={11} className="shrink-0" />
               <span className="shrink-0 font-semibold">Bloqueado</span>
               <span aria-hidden="true">·</span>
@@ -153,7 +153,7 @@ export function KanbanCard({
 
           <div
             className={cn(
-              'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[10px] font-semibold',
+              'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs font-semibold',
             attention.overdue
               ? 'bg-red-50 text-red-700'
               : attention.dueSoon
@@ -171,7 +171,7 @@ export function KanbanCard({
               <span className="shrink-0">{productionDeadlineDateLabel(attention)}: {formatDate(attention.deadline)}</span>
             ) : attention.forecastMonth ? <span className="text-right">{formatDeliveryForecastMonth(attention.forecastMonth)}</span> : null}
           </div>
-          {attention.forecastMonth && attention.deadline ? <p className="text-[10px] text-[#666]">Entrega: {deliveryForecastMonthLabel(attention.forecastMonth)}</p> : null}
+          {attention.forecastMonth && attention.deadline ? <p className="text-xs text-[#666]">Entrega: {deliveryForecastMonthLabel(attention.forecastMonth)}</p> : null}
           <InstallationForecastSummary forecast={project.installationForecast} />
         </div>
 
@@ -182,7 +182,7 @@ export function KanbanCard({
               onClick={() => setEnvironmentsOpen((current) => !current)}
               onPointerDown={stopPointer}
               aria-expanded={environmentsOpen}
-              className="flex w-full items-center justify-between rounded-md bg-[#F7F7F7] px-2 py-1.5 text-[10px] hover:bg-[#F1F1F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+              className="flex w-full items-center justify-between rounded-md bg-[#F7F7F7] px-2 py-1.5 text-xs hover:bg-[#F1F1F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
             >
               <span className="font-medium text-[#666]">Ambientes {environmentSummary.completed} de {environmentSummary.total}</span>
               <span className="flex items-center gap-1 font-semibold text-[#121212]">
@@ -195,12 +195,12 @@ export function KanbanCard({
                 style={{ width: `${Math.round((environmentSummary.completed / environmentSummary.total) * 100)}%` }}
               />
             </div>
-            {project.environments?.some((environment) => environment.workflowStage) ? <p className="mt-1 line-clamp-2 text-[10px] text-[#777]">{environmentWorkflowSummary(project.environments)}</p> : null}
+            {project.environments?.some((environment) => environment.workflowStage) ? <p className="mt-1 line-clamp-2 text-xs text-[var(--vertex-muted)]">{environmentWorkflowSummary(project.environments)}</p> : null}
             {environmentsOpen && project.environments ? (
               <div className="mt-1 divide-y divide-[#EFEFEF] rounded-md border border-[#EFEFEF] bg-white">
                 {project.environments.map((environment) => (
                   <div key={environment.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
-                    <span className="truncate text-[10px] font-medium text-[#333]">{environment.name}</span>
+                    <span className="truncate text-xs font-medium text-[#333]">{environment.name}</span>
                     <span className={cn('shrink-0 px-1.5 py-0.5 text-[9px] font-semibold', environmentWorkflowTone(environment))}>
                       {environmentWorkflowLabel(environment)}
                     </span>
@@ -208,7 +208,7 @@ export function KanbanCard({
                 ))}
               </div>
             ) : null}
-            <Link href={`/dashboard/projects/${project.id}#ambientes`} onPointerDown={stopPointer} className="mt-1 inline-block text-[10px] font-semibold text-[#FF6B00]">Atualizar etapas dos ambientes</Link>
+            <Link href={`/dashboard/projects/${project.id}#ambientes`} onPointerDown={stopPointer} className="mt-1 inline-block text-xs font-semibold text-[var(--vertex-action)]">Atualizar etapas dos ambientes</Link>
           </div>
         ) : null}
 
@@ -216,14 +216,14 @@ export function KanbanCard({
           {project.manager ? (
             <div className="flex min-w-0 items-center gap-1.5">
               <Avatar name={project.manager.name} size="xs" />
-              <span className="truncate text-[11px] text-[#777]">{project.manager.name}</span>
+              <span className="truncate text-xs text-[var(--vertex-muted)]">{project.manager.name}</span>
             </div>
           ) : <span />}
 
         </div>
           {!isDragging ? (
             <details className="mt-2 border-t border-[#EFEFEF] pt-2" onPointerDown={stopPointer}>
-              <summary className="cursor-pointer rounded text-xs font-medium text-[#666] hover:text-[#FF6B00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]">Ações do pedido</summary>
+              <summary className="cursor-pointer rounded text-xs font-medium text-[#666] hover:text-[var(--vertex-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]">Ações do pedido</summary>
             <div className="mt-2 flex items-center justify-between gap-1.5">
               <Link
                 href={`/dashboard/projects/${project.id}#materiais`}
@@ -231,11 +231,11 @@ export function KanbanCard({
                 title={project.pendingMaterialCount ? `${project.pendingMaterialCount} material(is) exigem atenção` : 'Abrir materiais e compras'}
                 onClick={(event) => event.stopPropagation()}
                 onPointerDown={stopPointer}
-                className="relative flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+                className="relative flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
               >
                 <Boxes size={14} />
                 {project.pendingMaterialCount ? (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#FF6B00] px-0.5 text-[8px] font-bold text-white">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--vertex-action)] px-0.5 text-[8px] font-bold text-white">
                     {Math.min(project.pendingMaterialCount, 9)}{project.pendingMaterialCount > 9 ? '+' : ''}
                   </span>
                 ) : null}
@@ -247,7 +247,7 @@ export function KanbanCard({
                 disabled={!previousStage || isPending}
                 onClick={() => previousStage && onMove?.(project, -1)}
                 onPointerDown={stopPointer}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:opacity-25"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] disabled:opacity-25"
               >
                 <ChevronLeft size={14} />
               </button>
@@ -259,7 +259,7 @@ export function KanbanCard({
                 onClick={() => onToggleBlock?.(project)}
                 onPointerDown={stopPointer}
                 className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-[#F1F1F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:opacity-25',
+                  'flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-[#F1F1F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] disabled:opacity-25',
                   attention.awaitingBoletoPayment ? 'text-sky-800' : attention.blocked ? 'text-amber-700' : 'text-[#666]',
                 )}
               >
@@ -272,7 +272,7 @@ export function KanbanCard({
                 disabled={isPending}
                 onClick={() => onEditDeadline?.(project)}
                 onPointerDown={stopPointer}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] disabled:opacity-25"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-[#666] transition-colors hover:bg-[#F1F1F1] hover:text-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] disabled:opacity-25"
               >
                 <CalendarClock size={14} />
               </button>
@@ -283,7 +283,7 @@ export function KanbanCard({
                 disabled={!nextStage || isPending}
                 onClick={() => nextStage && onMove?.(project, 1)}
                 onPointerDown={stopPointer}
-                className="flex h-8 w-8 items-center justify-center rounded-md bg-[#FF6B00] text-white transition-colors hover:bg-[#E85F00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2 disabled:bg-[#DDD]"
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--vertex-action)] text-white transition-colors hover:bg-[var(--vertex-action-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] focus-visible:ring-offset-2 disabled:bg-[#DDD]"
               >
                 <ChevronRight size={14} />
               </button>

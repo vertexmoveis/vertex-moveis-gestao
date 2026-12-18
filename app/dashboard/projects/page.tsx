@@ -3,8 +3,9 @@ import { deliveryForecastMonthLabel, isDeliveryForecastMonthOverdue } from '@/li
 
 import { useState, useEffect, useCallback } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Search, FolderOpen, Plus, ShieldCheck } from 'lucide-react'
+import { Search, FolderOpen, Plus, ShieldCheck, ChevronRight } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Modal } from '@/components/ui/modal'
 import { StatusBadge } from '@/components/ui/badge'
@@ -25,6 +26,7 @@ export default function ProjectsPage() {
   const [clients, setClients] = useState<{ id: string; name: string }[]>([])
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '')
   const [stageFilter, setStageFilter] = useState(searchParams.get('stage') || '')
@@ -37,25 +39,33 @@ export default function ProjectsPage() {
   const [formOptionsLoading, setFormOptionsLoading] = useState(false)
   const [formOptionsError, setFormOptionsError] = useState('')
 
-  const fetchProjects = useCallback(async () => {
+  const fetchProjects = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
+    setLoadError('')
     const params = new URLSearchParams({ paged: '1', page: String(page), pageSize: '20' })
     if (search) params.set('q', search)
     if (statusFilter) params.set('status', statusFilter)
     if (stageFilter) params.set('stage', stageFilter)
     if (warrantyFilter) params.set('warranty', 'open')
 
-    const res = await fetch(`/api/projects?${params}`)
-    const data = await res.json()
-    setProjects(Array.isArray(data) ? data : data.items || [])
-    setTotalProjects(Array.isArray(data) ? data.length : data.total || 0)
-    setTotalPages(Array.isArray(data) ? 1 : data.totalPages || 1)
-    setLoading(false)
+    try {
+      const res = await fetch(`/api/projects?${params}`, { signal })
+      if (!res.ok) throw new Error('Não foi possível carregar os projetos.')
+      const data = await res.json()
+      setProjects(Array.isArray(data) ? data : data.items || [])
+      setTotalProjects(Array.isArray(data) ? data.length : data.total || 0)
+      setTotalPages(Array.isArray(data) ? 1 : data.totalPages || 1)
+    } catch {
+      if (!signal?.aborted) setLoadError('Não foi possível carregar os projetos.')
+    } finally {
+      if (!signal?.aborted) setLoading(false)
+    }
   }, [page, search, stageFilter, statusFilter, warrantyFilter])
 
   useEffect(() => {
-    const timer = setTimeout(fetchProjects, 300)
-    return () => clearTimeout(timer)
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => void fetchProjects(controller.signal), 300)
+    return () => { window.clearTimeout(timer); controller.abort() }
   }, [fetchProjects])
 
   useEffect(() => {
@@ -69,7 +79,7 @@ export default function ProjectsPage() {
     const queryString = params.toString()
     const currentString = searchParams.toString()
     if (queryString !== currentString) {
-      router.replace(`/dashboard/projects${queryString ? `?${queryString}` : ''}`)
+      router.replace(`/dashboard/projects${queryString ? `?${queryString}` : ''}`, { scroll: false })
     }
   }, [page, router, search, searchParams, stageFilter, statusFilter, warrantyFilter])
 
@@ -101,13 +111,17 @@ export default function ProjectsPage() {
   }, [loadFormOptions])
 
   const handleCreate = async (data: Record<string, string>) => {
-    await fetch('/api/projects', {
+    const response = await fetch('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null)
+      throw new Error(error?.error || 'Não foi possível criar o projeto.')
+    }
     setModalOpen(false)
-    fetchProjects()
+    await fetchProjects()
   }
 
   const statusOptions = [
@@ -120,27 +134,28 @@ export default function ProjectsPage() {
   ]
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex min-h-full flex-col">
       <Header
         title="Projetos"
         subtitle={`${totalProjects} projeto${totalProjects !== 1 ? 's' : ''} encontrado${totalProjects !== 1 ? 's' : ''}`}
         action={{ label: 'Novo Projeto', onClick: openCreateModal }}
       />
 
-      <div className="flex-1 space-y-4 p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 sm:p-6">
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--vertex-divider)] bg-white p-3">
           <div className="relative min-w-full flex-1 sm:min-w-56">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9E9E9E]" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--vertex-muted)]" />
             <input
-              type="text"
+              type="search"
+              aria-label="Buscar projeto ou cliente"
               placeholder="Buscar por projeto ou cliente..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
                 setPage(1)
               }}
-              className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-[#D9D9D9] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent shadow-sm"
+              className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-[var(--vertex-control-border)] min-h-11 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]"
             />
           </div>
           <select
@@ -150,7 +165,7 @@ export default function ProjectsPage() {
               setPage(1)
             }}
             aria-label="Filtrar por status"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#D9D9D9] bg-white px-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B00] sm:flex-none sm:px-4"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--vertex-control-border)] bg-white px-3 text-sm focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] sm:flex-none sm:px-4"
           >
             {statusOptions.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
@@ -163,13 +178,13 @@ export default function ProjectsPage() {
               setPage(1)
             }}
             aria-label="Filtrar por etapa"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#D9D9D9] bg-white px-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B00] sm:flex-none sm:px-4"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--vertex-control-border)] bg-white px-3 text-sm focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] sm:flex-none sm:px-4"
           >
             {stageOptions.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#D9D9D9] bg-white px-3 text-xs font-semibold text-[#444] shadow-sm">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--vertex-control-border)] bg-white px-3 text-xs font-semibold text-[#444] shadow-sm">
             <input
               type="checkbox"
               checked={warrantyFilter}
@@ -184,9 +199,15 @@ export default function ProjectsPage() {
           </label>
         </div>
 
+        {loadError && !loading && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--vertex-danger-bg)] p-4 text-sm text-[var(--vertex-danger)]">
+            {loadError}<Button type="button" variant="outline" onClick={() => void fetchProjects()}>Tentar novamente</Button>
+          </div>
+        )}
+
         {/* Loading */}
         {loading && (
-          <div className="space-y-3">
+          <div role="status" aria-label="Carregando projetos" className="space-y-3">
             {[...Array(5)].map((_, i) => (
               <div key={i} className="bg-white rounded-xl border border-[#E8E8E8] h-20 animate-pulse" />
             ))}
@@ -194,8 +215,8 @@ export default function ProjectsPage() {
         )}
 
         {/* Empty state */}
-        {!loading && projects.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 text-[#9E9E9E]">
+        {!loading && !loadError && projects.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-20 text-[var(--vertex-muted)]">
             <FolderOpen size={48} className="mb-3 opacity-20" />
             <p className="text-base font-medium">Nenhum projeto encontrado</p>
             <p className="text-sm mt-1">
@@ -210,112 +231,66 @@ export default function ProjectsPage() {
           </div>
         )}
 
-        {/* Projects table */}
-        {!loading && projects.length > 0 && (
-          <div className="bg-white rounded-xl border border-[#E8E8E8] shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#F0F0F0] bg-[#FAFAFA]">
-                    <th className="text-left px-5 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Projeto</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Cliente</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Status</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Etapa</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Entrega</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Financeiro</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Resp.</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F5F5F5]">
-                  {projects.map((project, i) => {
-                    const monthForecast = deliveryForecastMonthLabel(project.deliveryForecastMonth)
-                    const deliveryDate = monthForecast ? null : project.deliveryDeadlineDate || project.estimatedEndDate
-                    const isDelayed =
-                      deliveryDate &&
-                      new Date(deliveryDate) < new Date() &&
-                      project.stage !== 'COMPLETED'
-                    const businessDaysLeft = project.deliveryDeadlineDate
-                      ? businessDaysBetween(new Date(), project.deliveryDeadlineDate)
-                      : null
-
-                    return (
-                      <tr
-                        key={project.id}
-                        className="hover:bg-[#FAFAFA] transition-colors animate-fade-in cursor-pointer"
-                        style={{ animationDelay: `${i * 20}ms` }}
-                        onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-                      >
-                        <td className="px-5 py-3.5">
-                          <div>
-                            <p className="font-medium text-[#121212] hover:text-[#FF6B00] transition-colors">
-                              {project.name}
-                            </p>
-                            {project.room && (
-                              <p className="text-xs text-[#9E9E9E] mt-0.5">{project.room}</p>
-                            )}
-                            {project.environmentSummary && project.environmentSummary.total > 0 && (
-                              <p className="mt-1 text-[10px] font-medium text-[#6B7280]">
-                                {project.environmentSummary.completed}/{project.environmentSummary.total} ambientes concluídos
-                              </p>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="text-[#121212] truncate max-w-[140px]">{project.client.name}</p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <StatusBadge status={project.status} />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span className="text-xs text-[#9E9E9E]">
-                            {PRODUCTION_STAGE_LABELS[project.stage as keyof typeof PRODUCTION_STAGE_LABELS]}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          {monthForecast ? <span className={`text-xs ${project.stage !== 'COMPLETED' && isDeliveryForecastMonthOverdue(project.deliveryForecastMonth) ? 'text-red-500' : 'text-[#666]'}`}>{monthForecast}</span> : deliveryDate ? (
-                            <span className={`text-xs ${isDelayed ? 'font-medium text-red-500' : 'text-[#9E9E9E]'}`}>
-                              {formatDate(deliveryDate)}
-                              {businessDaysLeft !== null && (
-                                <span className="block text-[10px] text-[#9E9E9E]">
-                                  {businessDaysLeft < 0 ? `${Math.abs(businessDaysLeft)} úteis atrasado` : `${businessDaysLeft} úteis`}
-                                </span>
-                              )}
-                              {isDelayed && ' ⚠'}
-                            </span>
-                          ) : (
-                            <span className="text-[#D9D9D9]">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          {project.value ? (
-                            <div>
-                              <p className="text-xs font-semibold text-[#121212]">{formatCurrency(project.value)}</p>
-                              <p className="text-[10px] text-[#9E9E9E]">
-                                Entrada {formatCurrency(project.downPayment || 0)}
-                                {project.installmentCount ? ` + ${project.installmentCount}x` : ''}
-                              </p>
-                            </div>
-                          ) : (
-                            <span className="text-[#D9D9D9]">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          {project.manager ? (
-                            <span className="text-xs text-[#9E9E9E]">{project.manager.name.split(' ')[0]}</span>
-                          ) : (
-                            <span className="text-[#D9D9D9]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+        {!loading && !loadError && projects.length > 0 && (
+          <section aria-label="Projetos encontrados" className="overflow-hidden rounded-xl border border-[var(--vertex-divider)] bg-white">
+            <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.12fr)_minmax(0,1fr)_minmax(0,.9fr)_minmax(0,.75fr)_20px] gap-4 border-b border-[var(--vertex-divider)] bg-[var(--vertex-surface-subtle)] px-5 py-3 text-xs font-semibold text-[var(--vertex-muted)] xl:grid">
+              <span>Projeto</span><span>Andamento</span><span>Entrega</span><span>Financeiro</span><span>Responsável</span>
             </div>
-          </div>
+            <ul className="divide-y divide-[var(--vertex-divider)]">
+              {projects.map(project => {
+                const monthForecast = deliveryForecastMonthLabel(project.deliveryForecastMonth)
+                const deliveryDate = monthForecast ? null : project.deliveryDeadlineDate || project.estimatedEndDate
+                const isDelayed = project.stage !== 'COMPLETED' && Boolean(deliveryDate && new Date(deliveryDate) < new Date() || isDeliveryForecastMonthOverdue(project.deliveryForecastMonth))
+                const businessDaysLeft = project.deliveryDeadlineDate && !monthForecast && project.stage !== 'COMPLETED'
+                  ? businessDaysBetween(new Date(), project.deliveryDeadlineDate) : null
+                const returnQuery = searchParams.toString()
+                const href = { pathname: '/dashboard/projects/' + project.id, query: returnQuery ? { voltar: returnQuery } : undefined }
+
+                return (
+                  <li key={project.id} className="relative grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-[#FAFAF9] focus-within:bg-[#FAFAF9] sm:px-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.12fr)_minmax(0,1fr)_minmax(0,.9fr)_minmax(0,.75fr)_20px] xl:items-start">
+                    <div className="col-span-2 min-w-0 pr-6 xl:col-span-1 xl:pr-0">
+                      <Link href={href} className="break-words text-sm font-semibold text-[var(--vertex-text)] after:absolute after:inset-0 hover:text-[var(--vertex-action)] focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--vertex-focus)]">
+                        {project.name}
+                      </Link>
+                      <p className="mt-0.5 break-words text-sm text-[var(--vertex-muted)]">{project.client.name}</p>
+                      {project.room && <p className="mt-0.5 break-words text-xs text-[var(--vertex-muted)]">{project.room}</p>}
+                      {!!project.environmentSummary?.total && (
+                        <p className="mt-1 text-xs text-[var(--vertex-muted)]">{project.environmentSummary.completed}/{project.environmentSummary.total} ambientes concluídos</p>
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-medium text-[var(--vertex-muted)] xl:sr-only">Andamento</p>
+                      <p className="break-words text-sm font-medium">{PRODUCTION_STAGE_LABELS[project.stage]}</p>
+                      <StatusBadge status={project.status} />
+                      {project.productionBlockedAt && project.stage !== 'COMPLETED' && (
+                        <p className="break-words text-xs font-medium text-[var(--vertex-external)]">{project.productionBlockReason || 'Impedimento registrado'}</p>
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-medium text-[var(--vertex-muted)] xl:sr-only">Entrega</p>
+                      <p className={isDelayed ? 'text-sm font-semibold text-[var(--vertex-danger)]' : 'text-sm'}>{monthForecast || (deliveryDate ? formatDate(deliveryDate) : 'A definir')}</p>
+                      {businessDaysLeft !== null && <p className="text-xs text-[var(--vertex-muted)]">{businessDaysLeft < 0 ? `${Math.abs(businessDaysLeft)} dias úteis de atraso` : `${businessDaysLeft} dias úteis`}</p>}
+                    </div>
+                    {project.value != null ? (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-[var(--vertex-muted)] xl:sr-only">Financeiro</p>
+                        <p className="text-sm font-semibold">{formatCurrency(project.value)}</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Entrada {formatCurrency(project.downPayment || 0)}{project.installmentCount ? ` + ${project.installmentCount}x` : ''}</p>
+                      </div>
+                    ) : <span className="hidden text-sm text-[var(--vertex-muted)] xl:block">—</span>}
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-medium text-[var(--vertex-muted)] xl:sr-only">Responsável</p>
+                      <p className="break-words text-sm">{project.manager?.name || 'A definir'}</p>
+                    </div>
+                    <ChevronRight size={17} aria-hidden="true" className="absolute right-4 top-4 text-[var(--vertex-muted)] xl:static xl:mt-1" />
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
         )}
 
-        {!loading && totalPages > 1 && (
+        {!loading && !loadError && totalPages > 1 && (
           <div className="flex items-center justify-between rounded-xl border border-[#E8E8E8] bg-white px-4 py-3 text-sm">
             <span className="text-[#6B7280]">
               Página {page} de {totalPages}

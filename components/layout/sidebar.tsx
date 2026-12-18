@@ -27,7 +27,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { workshopStockRoles } from '@/lib/workshop-stock'
 import type { Role } from '@/types'
@@ -108,6 +108,9 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
   const pathname = usePathname()
   const collapsed = useSyncExternalStore(subscribeToSidebarPreference, getSidebarPreference, () => false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const menuTrigger = useRef<HTMLButtonElement>(null)
+  const drawer = useRef<HTMLElement>(null)
+  const closeTrigger = useRef<HTMLButtonElement>(null)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => (
     Object.fromEntries(navSections.map((section) => [section.label, true]))
   ))
@@ -130,22 +133,54 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
 
   useEffect(() => {
     if (!mobileOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeMobileMenu()
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    const main = document.getElementById('conteudo-principal')
+    const trigger = menuTrigger.current
+    const wasInert = main?.inert ?? false
+    if (main) main.inert = true
+    closeTrigger.current?.focus()
+
+    function handleKeys(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMobileOpen(false)
+      }
+      if (event.key !== 'Tab') return
+      const items = Array.from(drawer.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
+        .filter(element => element.getClientRects().length > 0)
+      const first = items[0]
+      const last = items.at(-1)
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first?.focus()
+      }
     }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
+    function closeOnDesktop() {
+      if (desktop.matches) setMobileOpen(false)
+    }
+    document.addEventListener('keydown', handleKeys)
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => {
+      document.removeEventListener('keydown', handleKeys)
+      desktop.removeEventListener('change', closeOnDesktop)
+      if (main) main.inert = wasInert
+      if (!desktop.matches) trigger?.focus({ preventScroll: true })
+    }
   }, [mobileOpen])
 
   return (
     <>
       <button
         type="button"
+        ref={menuTrigger}
         aria-label="Abrir menu"
         aria-expanded={mobileOpen}
         aria-controls="main-navigation"
         onClick={() => setMobileOpen(true)}
-        className="fixed left-3 top-4 z-[60] inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E8E8E8] bg-white text-[#121212] shadow-sm transition-colors hover:bg-[#F5F5F5] lg:hidden"
+        className={cn('fixed left-3 top-3 z-[60] inline-flex size-11 items-center justify-center rounded-lg border border-[var(--vertex-divider)] bg-white text-[var(--vertex-text)] hover:bg-[var(--vertex-surface-subtle)] lg:hidden', mobileOpen && 'invisible')}
       >
         <Menu size={18} />
       </button>
@@ -153,27 +188,31 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
       {mobileOpen && (
         <button
           type="button"
-          aria-label="Fechar menu"
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={closeMobileMenu}
           className="fixed inset-0 z-40 bg-black/50 lg:hidden"
         />
       )}
 
       <aside
+        ref={drawer}
         id="main-navigation"
+        role={mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileOpen || undefined}
         aria-label="Navegação principal"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex h-full min-h-0 w-[280px] max-w-[85vw] shrink-0 -translate-x-full flex-col border-r border-white/10 bg-[#121212] shadow-2xl transition-[transform,width] duration-300 ease-in-out lg:relative lg:inset-auto lg:z-auto lg:max-w-none lg:translate-x-0 lg:shadow-none',
-          mobileOpen && 'translate-x-0',
+          'vertex-nav fixed inset-y-0 left-0 z-50 flex h-full min-h-0 w-[280px] max-w-[85vw] shrink-0 -translate-x-full flex-col border-r border-white/10 bg-[#121212] shadow-2xl transition-[transform,width] duration-300 ease-in-out lg:relative lg:inset-auto lg:z-auto lg:max-w-none lg:translate-x-0 lg:shadow-none',
+          mobileOpen ? 'visible translate-x-0' : 'invisible lg:visible',
           collapsed ? 'lg:w-[68px]' : 'lg:w-60'
         )}
       >
         <div className={cn(
           'flex shrink-0 border-b border-white/10',
-          expanded ? 'h-20 items-center gap-2 px-3' : 'h-24 flex-col items-center justify-center gap-2 px-2',
+          expanded ? 'h-[72px] items-center gap-2 px-3 max-lg:pr-14' : 'h-24 flex-col items-center justify-center gap-2 px-2',
         )}>
           <div className={cn('flex min-w-0 items-center', expanded ? 'flex-1 gap-2.5' : 'justify-center')}>
-            <div className={cn('flex shrink-0 items-center justify-center', expanded ? 'h-10 w-12' : 'h-8 w-10')}>
+            <div className={cn('flex shrink-0 items-center justify-center', expanded ? 'h-10 w-9' : 'h-8 w-10')}>
               <Image
                 src="/vertex-symbol.png"
                 alt="Vertex Móveis"
@@ -186,7 +225,7 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
             {expanded && (
               <div className="min-w-0">
                 <span className="block truncate text-sm font-bold leading-tight text-white">Vertex Móveis</span>
-                <span className="block truncate text-[11px] font-medium text-[#FF8A38]">Gestão de marcenaria</span>
+                <span className="block truncate text-xs font-medium tracking-tight text-[#FF8A38]">Gestão de marcenaria</span>
               </div>
             )}
           </div>
@@ -197,7 +236,7 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
             title={collapsed ? 'Expandir menu' : 'Recolher menu'}
             onClick={toggleCollapsed}
             className={cn(
-              'hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] lg:flex',
+              'hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)] lg:flex',
               expanded ? 'ml-auto' : 'ml-0',
             )}
           >
@@ -206,10 +245,11 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
         </div>
 
         <button
+          ref={closeTrigger}
           type="button"
           aria-label="Fechar menu"
           onClick={closeMobileMenu}
-          className="absolute right-3 top-4 inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+          className="absolute right-3 top-3 inline-flex size-11 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
         >
           <X size={18} />
         </button>
@@ -230,7 +270,7 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
                     type="button"
                     onClick={() => toggleSection(section.label)}
                     aria-expanded={sectionOpen}
-                    className="mb-1 flex h-7 w-full items-center justify-between px-3 text-[10px] font-semibold uppercase text-white/40 transition-colors hover:text-white/75"
+                    className="mb-1 flex h-7 w-full items-center justify-between px-3 text-xs font-semibold uppercase text-white/60 transition-colors hover:text-white/75"
                   >
                     {section.label}
                     <ChevronDown size={13} className={cn('transition-transform', sectionOpen ? '' : '-rotate-90')} />
@@ -245,15 +285,16 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
                       <Link
                         key={item.href}
                         href={item.href}
+                        aria-label={!expanded ? item.label : undefined}
                         title={!expanded ? item.label : undefined}
                         aria-current={isActive ? 'page' : undefined}
                         onClick={closeMobileMenu}
                         className={cn(
-                          'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
+                          'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
                           !expanded && 'mx-auto h-10 w-10 justify-center px-0',
                           isActive
-                            ? 'bg-[#FF6B00] text-white shadow-[0_6px_18px_rgba(255,107,0,0.18)]'
-                            : 'text-white/65 hover:bg-white/8 hover:text-white'
+                            ? 'bg-[var(--vertex-brand)] text-[var(--vertex-on-brand)]'
+                            : 'text-white/75 hover:bg-[var(--vertex-nav-hover)] hover:text-white'
                         )}
                       >
                         <Icon size={18} strokeWidth={1.8} className="shrink-0" />
@@ -275,13 +316,14 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-label={!expanded ? item.label : undefined}
                 title={!expanded ? item.label : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={closeMobileMenu}
                 className={cn(
-                  'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]',
+                  'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vertex-focus)]',
                   !expanded && 'mx-auto h-10 w-10 justify-center px-0',
-                  isActive ? 'bg-[#FF6B00] text-white' : 'text-white/65 hover:bg-white/8 hover:text-white'
+                  isActive ? 'bg-[var(--vertex-brand)] text-[var(--vertex-on-brand)]' : 'text-white/75 hover:bg-[var(--vertex-nav-hover)] hover:text-white'
                 )}
               >
                 <Icon size={18} strokeWidth={1.8} className="shrink-0" />
@@ -300,14 +342,14 @@ export function Sidebar({ userName, userEmail, userRole }: SidebarProps) {
             )}>
               <div
                 title={!expanded ? userName || userEmail : undefined}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF6B00] text-[11px] font-bold text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--vertex-brand)] text-xs font-bold text-[var(--vertex-on-brand)]"
               >
                 {initials}
               </div>
               {expanded && (
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-white">{userName}</p>
-                  <p className="truncate text-[10px] text-white/40">{userEmail}</p>
+                  <p className="truncate text-xs text-white/60">{userEmail}</p>
                 </div>
               )}
               <button

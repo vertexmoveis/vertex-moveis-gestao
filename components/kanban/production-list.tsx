@@ -46,8 +46,8 @@ export function ProductionList({
   onCustomerSitePause?: (project: ProjectData) => void
 }) {
   return (
-    <div className="overflow-hidden border border-[#E5E5E5] bg-white">
-      <div className="hidden grid-cols-[minmax(220px,1.4fr)_minmax(140px,0.8fr)_120px_130px_minmax(130px,0.7fr)_170px] gap-3 border-b border-[#E8E8E8] bg-[#FAFAFA] px-4 py-2.5 text-[10px] font-semibold uppercase text-[#777] lg:grid">
+    <div className="overflow-hidden rounded-xl border border-[var(--vertex-divider)] bg-white">
+      <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_75px_minmax(0,0.9fr)_minmax(0,0.7fr)_182px] gap-3 border-b border-[#E8E8E8] bg-[#FAFAFA] px-4 py-2.5 text-xs font-semibold uppercase text-[var(--vertex-muted)] xl:grid">
         <span>Projeto</span>
         <span>Etapa</span>
         <span>Ambientes</span>
@@ -69,24 +69,25 @@ export function ProductionList({
           }
 
           return (
-            <div
+            <article
               key={project.id}
+              aria-label={project.name}
               className={cn(
-                'grid gap-3 px-4 py-3 lg:grid-cols-[minmax(220px,1.4fr)_minmax(140px,0.8fr)_120px_130px_minmax(130px,0.7fr)_170px] lg:items-center',
+                'grid grid-cols-2 items-start gap-3 px-4 py-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_75px_minmax(0,0.9fr)_minmax(0,0.7fr)_182px] xl:items-center',
                 attention.overdue && 'bg-red-50/40',
                 attention.blocked && !attention.overdue && 'bg-amber-50/40',
               )}
             >
-              <div className="min-w-0">
-                <Link href={`/dashboard/projects/${project.id}`} className="inline-flex max-w-full items-center gap-1 text-sm font-semibold text-[#121212] hover:text-[#FF6B00]">
-                  <span className="truncate">{project.name}</span>
+              <div className="col-span-2 min-w-0 xl:col-span-1">
+                <Link href={`/dashboard/projects/${project.id}`} className="inline-flex max-w-full items-center gap-1 text-sm font-semibold text-[#121212] hover:text-[var(--vertex-action)]">
+                  <span className="break-words">{project.name}</span>
                   <ExternalLink size={12} className="shrink-0" />
                 </Link>
-                <p className="truncate text-xs text-[#777]">{project.client.name}</p>
+                <p className="break-words text-xs text-[var(--vertex-muted)]">{project.client.name}</p>
                 {attention.hasCustomerSitePause ? <div className="mt-1"><ProductionPauseSummary project={project} /></div> : null}
                 {attention.awaitingBoletoPayment ? <div className="mt-1"><BoletoPaymentPauseSummary note={project.productionBlockReason} /></div> : null}
                 {attention.blocked ? (
-                  <p className="mt-1 line-clamp-1 text-[10px] font-medium text-red-700">
+                  <p className="mt-1 break-words text-xs font-medium text-red-700">
                     Bloqueado: {project.productionBlockReason}
                   </p>
                 ) : null}
@@ -96,27 +97,27 @@ export function ProductionList({
               </div>
 
               <div>
-                <span className="inline-flex bg-[#F1EBFF] px-2 py-1 text-[10px] font-semibold text-purple-700">
+                <span className="inline-flex rounded-md bg-[var(--vertex-info-bg)] px-2 py-1 text-xs font-semibold text-[var(--vertex-info)]">
                   {PRODUCTION_STAGE_LABELS[project.stage]}
                 </span>
               </div>
 
               <div className="text-xs text-[#555]">
-                <span className="font-semibold text-[#121212]">{environments.completed}/{environments.total}</span> concluídos
+                {environments.total > 0 ? <><span className="font-semibold text-[#121212]">{environments.completed}/{environments.total}</span> ambientes concluídos</> : 'Sem ambientes cadastrados'}
               </div>
 
               <button
                 type="button"
                 onClick={() => onEditDeadline(project)}
                 className={cn(
-                  'text-left text-xs font-semibold hover:text-[#FF6B00]',
+                  'min-h-10 text-left text-xs font-semibold hover:text-[var(--vertex-action)]',
                   attention.overdue ? 'text-red-700' : attention.dueSoon ? 'text-amber-700' : 'text-[#555]',
                 )}
               >
                 {productionDeadlineLabel(attention)}
-                {attention.forecastMonth ? <span className="block text-[10px] font-normal text-[#666]">{deliveryForecastMonthLabel(attention.forecastMonth)}</span> : null}
+                {attention.forecastMonth ? <span className="block text-xs font-normal text-[#666]">{deliveryForecastMonthLabel(attention.forecastMonth)}</span> : null}
                 {attention.deadline ? (
-                  <span className="block text-[10px] font-normal text-[#888]">
+                  <span className="block text-xs font-normal text-[var(--vertex-muted)]">
                     {productionDeadlineDateLabel(attention)}: {formatDate(attention.deadline)}
                   </span>
                 ) : null}
@@ -126,13 +127,13 @@ export function ProductionList({
                 {project.manager ? (
                   <>
                     <Avatar name={project.manager.name} size="xs" />
-                    <span className="truncate text-xs text-[#555]">{project.manager.name}</span>
+                    <span className="break-words text-xs text-[var(--vertex-muted)]">{project.manager.name}</span>
                   </>
-                ) : <span className="text-xs text-[#999]">Sem responsável</span>}
+                ) : <span className="text-xs text-[var(--vertex-muted)]">Sem responsável</span>}
               </div>
 
-              <div className="flex items-center justify-end gap-1">
-                {pending ? <Loader2 size={15} className="mr-1 animate-spin text-[#FF6B00]" /> : null}
+              <div className="col-span-2 flex flex-wrap items-center gap-1 border-t border-[var(--vertex-divider)] pt-2 xl:col-span-1 xl:justify-end xl:border-0 xl:pt-0">
+                {pending ? <Loader2 size={15} className="mr-1 animate-spin text-[var(--vertex-action)]" /> : null}
                 {onCustomerSitePause && !attention.completed ? (
                   <button
                     type="button"
@@ -140,7 +141,7 @@ export function ProductionList({
                     aria-label={attention.hasCustomerSitePause ? 'Gerenciar pausa por obra' : 'Pausa por obra'}
                     disabled={pending}
                     onClick={() => onCustomerSitePause(project)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#E3E3E3] text-sky-800 hover:bg-sky-50"
+                    className="flex size-11 xl:size-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vertex-divider)] text-sky-800 hover:bg-sky-50"
                   >
                     <HardHat size={14} aria-hidden="true" />
                   </button>
@@ -151,7 +152,7 @@ export function ProductionList({
                   aria-label="Voltar etapa"
                   disabled={!previousStage || pending}
                   onClick={() => previousStage && onMove(project, -1)}
-                  className="flex h-8 w-8 items-center justify-center border border-[#E3E3E3] text-[#555] hover:bg-[#F5F5F5] disabled:opacity-25"
+                  className="flex size-11 xl:size-8 items-center justify-center rounded-lg border border-[var(--vertex-divider)] text-[#555] hover:bg-[#F5F5F5] disabled:opacity-25"
                 >
                   <ChevronLeft size={14} />
                 </button>
@@ -162,7 +163,7 @@ export function ProductionList({
                   disabled={pending}
                   onClick={() => onToggleBlock(project)}
                   className={cn(
-                    'flex h-8 w-8 items-center justify-center border border-[#E3E3E3] hover:bg-[#F5F5F5] disabled:opacity-25',
+                    'flex size-11 xl:size-8 items-center justify-center rounded-lg border border-[var(--vertex-divider)] hover:bg-[#F5F5F5] disabled:opacity-25',
                     attention.awaitingBoletoPayment ? 'text-sky-800' : attention.blocked ? 'text-red-600' : 'text-[#555]',
                   )}
                 >
@@ -174,7 +175,7 @@ export function ProductionList({
                   aria-label="Alterar prazo da etapa"
                   disabled={pending}
                   onClick={() => onEditDeadline(project)}
-                  className="flex h-8 w-8 items-center justify-center border border-[#E3E3E3] text-[#555] hover:bg-[#F5F5F5] disabled:opacity-25"
+                  className="flex size-11 xl:size-8 items-center justify-center rounded-lg border border-[var(--vertex-divider)] text-[#555] hover:bg-[#F5F5F5] disabled:opacity-25"
                 >
                   <CalendarClock size={14} />
                 </button>
@@ -184,12 +185,12 @@ export function ProductionList({
                   aria-label="Avançar etapa"
                   disabled={!nextStage || pending}
                   onClick={() => nextStage && onMove(project, 1)}
-                  className="flex h-8 w-8 items-center justify-center bg-[#FF6B00] text-white hover:bg-[#E85F00] disabled:bg-[#DDD]"
+                  className="flex size-11 xl:size-8 items-center justify-center rounded-lg bg-[var(--vertex-action)] text-white hover:bg-[var(--vertex-action-hover)] disabled:bg-[var(--vertex-disabled-bg)] disabled:text-[var(--vertex-disabled-text)]"
                 >
                   <ChevronRight size={14} />
                 </button>
               </div>
-            </div>
+            </article>
           )
         })}
       </div>

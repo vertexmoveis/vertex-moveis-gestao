@@ -11,6 +11,40 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+:root {
+  --vertex-brand: #FF6B00;
+  --vertex-brand-soft: #FF8C33;
+  --vertex-on-brand: #121212;
+  --vertex-action: #B84400;
+  --vertex-action-hover: #A33B00;
+  --vertex-action-active: #8C3200;
+  --vertex-on-action: #FFFFFF;
+  --vertex-nav: #121212;
+  --vertex-nav-hover: #292929;
+  --vertex-canvas: #F6F6F5;
+  --vertex-surface: #FFFFFF;
+  --vertex-surface-subtle: #F1F1EF;
+  --vertex-text: #171717;
+  --vertex-muted: #52525B;
+  --vertex-divider: #DADBD8;
+  --vertex-control-border: #8A8A8A;
+  --vertex-focus: #B84400;
+  --vertex-disabled-bg: #E8E8E6;
+  --vertex-disabled-text: #666666;
+  --vertex-success: #1D5C42;
+  --vertex-success-bg: #E8F5EE;
+  --vertex-attention: #7A4C12;
+  --vertex-attention-bg: #FFF3D9;
+  --vertex-danger: #9F2828;
+  --vertex-danger-bg: #FCEAEA;
+  --vertex-info: #354A6B;
+  --vertex-info-bg: #EAF0F8;
+  --vertex-external: #594568;
+  --vertex-external-bg: #F3EDF7;
+}
+
+.vertex-nav { --vertex-focus: var(--vertex-brand-soft); }
+
 @layer base {
   * {
     box-sizing: border-box;
@@ -22,6 +56,7 @@
   }
 
   body {
+    font-variant-numeric: tabular-nums;
     font-family: var(--font-sans);
     background-color: #F5F5F5;
     color: #121212;
@@ -37,7 +72,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #FF6B00;
+    outline: 2px solid var(--vertex-focus);
     outline-offset: 2px;
   }
 

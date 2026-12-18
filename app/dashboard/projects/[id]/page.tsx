@@ -6,8 +6,8 @@ import { technicalApprovalReady } from '@/lib/technical-approval'
 
 
 import { useCallback, useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
-import { ArrowLeft, Calendar, Send, Clock, CheckCircle, Trash2, MessageCircle, CreditCard, CheckSquare, Square, ReceiptText, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
+import { ArrowLeft, Calendar, Send, Clock, CheckCircle, Trash2, MessageCircle, CreditCard, CheckSquare, Square, ReceiptText, RefreshCw, ShieldCheck, Pencil } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Card, CardHeader, CardBody } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/badge'
@@ -198,6 +198,17 @@ const buildWhatsAppLink = (phone: string, message?: string) => {
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+  const previousFilters = useSearchParams().get('voltar')
+  const projectFilters = new URLSearchParams(previousFilters ?? '')
+  const projectListHref = '/dashboard/projects' + (projectFilters.size ? '?' + projectFilters.toString() : '')
+  const [currentArea, setCurrentArea] = useState('')
+
+  useEffect(() => {
+    function syncHash() { setCurrentArea(window.location.hash.slice(1)) }
+    const timer = window.setTimeout(syncHash, 0)
+    window.addEventListener('hashchange', syncHash)
+    return () => { window.clearTimeout(timer); window.removeEventListener('hashchange', syncHash) }
+  }, [])
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [clients, setClients] = useState<{ id: string; name: string }[]>([])
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([])
@@ -213,6 +224,12 @@ export default function ProjectDetailPage() {
   const [inspectedPhase, setInspectedPhase] = useState<ProjectMacroPhase | null>(null)
   const [phaseAdvancing, setPhaseAdvancing] = useState(false)
   const [phaseAdvanceError, setPhaseAdvanceError] = useState('')
+
+  useEffect(() => {
+    if (loading) return
+    const target = window.location.hash.slice(1)
+    if (target) document.getElementById(target)?.scrollIntoView({ block: 'start' })
+  }, [loading, id])
 
   const handleCostSummaryChange = useCallback((costSummary: NonNullable<ProjectDetail['costSummary']>) => {
     setProject((current) => current ? { ...current, costSummary } : current)
@@ -381,7 +398,7 @@ export default function ProjectDetailPage() {
       setLoadError(data?.error || 'Não foi possível excluir o projeto.')
       return
     }
-    router.push('/dashboard/projects')
+    router.push(projectListHref)
   }
 
   const handlePostSale = async (contacted: boolean) => {
@@ -488,6 +505,13 @@ export default function ProjectDetailPage() {
   ].join('\n')
   const currentPhase = getProjectMacroPhase(project.stage)
   const selectedPhase = inspectedPhase || currentPhase
+  const areas = [
+    ['resumo', 'Resumo'], ['ambientes', 'Ambientes'], ['fluxo-projeto', 'Fluxo do projeto'],
+    ...(selectedPhase !== 'PRODUCTION' ? [['prazos', 'Prazos'], ['financeiro', 'Financeiro']] : [['materiais', 'Materiais']]),
+    ['arquivos', 'Arquivos'],
+    ...(selectedPhase === 'COMPLETED' ? [['historico', 'Histórico']] : []),
+    ['comentarios', 'Comentários'],
+  ]
   const phaseInput = {
     stage: project.stage,
     createdAt: project.createdAt,
@@ -562,37 +586,58 @@ export default function ProjectDetailPage() {
         title={project.name}
         subtitle={project.client.name}
         userName=""
-        action={{ label: 'Editar Projeto', onClick: () => void openEdit() }}
+        action={project.canWrite ? { label: 'Editar projeto', icon: Pencil, onClick: () => void openEdit() } : undefined}
       />
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-6">
-        <div className="flex items-center justify-between">
-          <Link href="/dashboard/projects" className="inline-flex items-center gap-1.5 text-sm text-[#9E9E9E] hover:text-[#121212] transition-colors">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={projectListHref} className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[var(--vertex-muted)] hover:text-[var(--vertex-action)]">
             <ArrowLeft size={14} />
             Voltar para Projetos
           </Link>
-          <button
+          {project.canOverridePhase && <button
+            type="button"
             onClick={handleDelete}
-            className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
+            className="flex items-center gap-1.5 text-xs text-[var(--vertex-danger)] hover:text-red-800 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
           >
             <Trash2 size={13} />
             Excluir projeto
-          </button>
+          </button>}
         </div>
 
-        <nav aria-label="Áreas do projeto" className="flex gap-1 overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white px-2 py-1.5 shadow-sm">
-          <a href="#resumo" className="shrink-0 border-b-2 border-[#FF6B00] px-3 py-2 text-sm font-semibold text-[#121212]">Resumo</a>
-          <a href="#ambientes" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#595959] hover:text-[#121212]">Ambientes</a>
-          {selectedPhase !== 'PRODUCTION' ? <a href="#prazos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Prazos</a> : null}
-          {selectedPhase !== 'PRODUCTION' ? <a href="#financeiro" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Financeiro</a> : null}
-          {selectedPhase === 'PRODUCTION' ? <a href="#materiais" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Materiais</a> : null}
-          <a href="#arquivos" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Arquivos</a>
-          {selectedPhase === 'COMPLETED' ? <a href="#historico" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Histórico</a> : null}
-          <a href="#comentarios" className="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-[#777] hover:text-[#121212]">Comentários</a>
+        <nav aria-label="Áreas do projeto" className="flex flex-wrap gap-1 rounded-xl border border-[var(--vertex-divider)] bg-white p-1.5">
+          {areas.map(([target, label]) => (
+            <a key={target} href={'#' + target}
+              aria-current={(currentArea || 'resumo') === target ? 'location' : undefined}
+              className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-[var(--vertex-muted)] hover:bg-[var(--vertex-surface-subtle)] aria-[current=location]:bg-[var(--vertex-surface-subtle)] aria-[current=location]:font-semibold aria-[current=location]:text-[var(--vertex-action)]">
+              {label}
+            </a>
+          ))}
         </nav>
 
-        <ProjectTechnicalApproval {...project} projectId={project.id} onUpdated={() => void loadProject(true)} />
-        <ProjectDeliveryForecast key={`${project.id}:${project.deliveryForecastMonth || ''}`} projectId={project.id} month={project.deliveryForecastMonth} canWrite={project.canWrite} onUpdated={() => void loadProject(true)} />
+        <section id="resumo" aria-label="Situação do projeto" className="scroll-mt-4 rounded-xl border border-[var(--vertex-divider)] border-l-4 border-l-[var(--vertex-brand)] bg-white px-4 py-4 sm:px-6">
+          <dl className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs font-medium text-[var(--vertex-muted)]">Etapa do projeto</dt>
+              <dd className="mt-1 text-base font-semibold">{PRODUCTION_STAGE_LABELS[project.stage]}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-[var(--vertex-muted)]">{monthForecast ? 'Previsão de entrega' : 'Prazo de entrega'}</dt>
+              <dd className="mt-1 text-base font-semibold">{monthForecast || (project.deliveryDeadlineDate ? formatDateOnly(project.deliveryDeadlineDate) : 'A definir')}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-[var(--vertex-muted)]">Ambientes concluídos</dt>
+              <dd className="mt-1 text-base font-semibold">{environmentsDone} de {environments.length}</dd>
+            </div>
+          </dl>
+          {project.productionBlockedAt && project.stage !== 'COMPLETED' && (
+            <p className="mt-4 rounded-lg bg-[var(--vertex-external-bg)] px-3 py-2 text-sm font-medium text-[var(--vertex-external)]">
+              {project.productionBlockReason || 'Impedimento registrado'}
+            </p>
+          )}
+        </section>
+
+        <div id="producao" className="scroll-mt-28"><ProjectEnvironmentWorkflow projectId={project.id} environments={environments} canWrite={project.canWrite} onUpdated={handleEnvironmentUpdated} /></div>
 
         <ProjectPhaseWorkspace
           currentPhase={currentPhase}
@@ -614,53 +659,55 @@ export default function ProjectDetailPage() {
           onEdit={() => void openEdit()}
         />
 
-        <div id="producao" className="scroll-mt-28"><ProjectEnvironmentWorkflow projectId={project.id} environments={environments} canWrite={project.canWrite} onUpdated={handleEnvironmentUpdated} /></div>
+        <ProjectTechnicalApproval {...project} projectId={project.id} onUpdated={() => void loadProject(true)} />
+        <ProjectDeliveryForecast key={`${project.id}:${project.deliveryForecastMonth || ''}`} projectId={project.id} month={project.deliveryForecastMonth} canWrite={project.canWrite} onUpdated={() => void loadProject(true)} />
+
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Panel */}
           <div className="space-y-4">
             {/* Status */}
-            <Card id="resumo" className="scroll-mt-28">
+            <Card className="scroll-mt-4">
               <CardBody>
                 <div className="space-y-4">
                   <div>
-                    <p className="text-[10px] text-[#9E9E9E] uppercase tracking-wide mb-2">Status do Projeto</p>
+                    <p className="text-xs text-[var(--vertex-muted)] uppercase tracking-wide mb-2">Status do Projeto</p>
                     <StatusBadge status={project.status} />
                   </div>
                   <div>
-                    <p className="text-[10px] text-[#9E9E9E] uppercase tracking-wide mb-1">Etapa de Produção</p>
+                    <p className="text-xs text-[var(--vertex-muted)] uppercase tracking-wide mb-1">Etapa de Produção</p>
                     <p className="text-sm font-medium text-[#121212]">
                       {PRODUCTION_STAGE_LABELS[project.stage as keyof typeof PRODUCTION_STAGE_LABELS]}
                     </p>
                   </div>
                   {project.room && (
                     <div>
-                      <p className="text-[10px] text-[#9E9E9E] uppercase tracking-wide mb-1">Ambiente</p>
+                      <p className="text-xs text-[var(--vertex-muted)] uppercase tracking-wide mb-1">Ambiente</p>
                       <p className="text-sm text-[#121212]">{project.room}</p>
                     </div>
                   )}
                   {project.value && (
                     <div>
-                      <p className="text-[10px] text-[#9E9E9E] uppercase tracking-wide mb-1">Valor</p>
+                      <p className="text-xs text-[var(--vertex-muted)] uppercase tracking-wide mb-1">Valor</p>
                       <p className="text-base font-bold text-[#121212]">{formatCurrency(project.value)}</p>
                     </div>
                   )}
                   {project.value && (
                     <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#FAFAFA] p-3">
                       <div className="col-span-2 border-b border-[#E8E8E8] pb-3">
-                        <p className="text-[10px] text-[#9E9E9E]">Forma combinada</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Forma combinada</p>
                         <p className="text-sm font-semibold text-[#121212]">{QUOTE_PAYMENT_METHOD_LABELS[plannedPaymentMethod]}</p>
-                        <p className="mt-1 text-[11px] text-[#777]">{plannedPaymentSummary}</p>
+                        <p className="mt-1 text-xs text-[var(--vertex-muted)]">{plannedPaymentSummary}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">{project.costSummary?.hasActualCosts ? 'Custo ajustado' : 'Custo previsto'}</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">{project.costSummary?.hasActualCosts ? 'Custo ajustado' : 'Custo previsto'}</p>
                         <p className="text-sm font-semibold text-[#121212]">{formatCurrency(projectCost)}</p>
                         {project.costSummary?.hasActualCosts ? (
-                          <p className="mt-1 text-[10px] text-[#777]">Previsto: {formatCurrency(project.costSummary.estimatedCost)}</p>
+                          <p className="mt-1 text-xs text-[var(--vertex-muted)]">Previsto: {formatCurrency(project.costSummary.estimatedCost)}</p>
                         ) : null}
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">{project.costSummary?.hasActualCosts ? 'Lucro ajustado' : 'Lucro previsto'}</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">{project.costSummary?.hasActualCosts ? 'Lucro ajustado' : 'Lucro previsto'}</p>
                         <p className={`text-sm font-semibold ${profit >= 0 ? 'text-green-600' : 'text-red-500'}`}>{formatCurrency(profit)}</p>
                       </div>
                     </div>
@@ -668,44 +715,44 @@ export default function ProjectDetailPage() {
                   {project.value && (
                     <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#FAFAFA] p-3">
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Entrada</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Entrada</p>
                         <p className="text-sm font-semibold text-[#121212]">{formatCurrency(project.downPayment || 0)}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Parcelas</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Parcelas</p>
                         <p className="text-sm font-semibold text-[#121212]">
                           {project.installmentCount || 0}x {formatCurrency(project.installmentValue || 0)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Data da entrada</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Data da entrada</p>
                         <p className="text-sm font-semibold text-[#121212]">
                           {project.downPaymentDate ? formatDateOnly(project.downPaymentDate) : '-'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">1a parcela</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">1a parcela</p>
                         <p className="text-sm font-semibold text-[#121212]">
                           {project.firstInstallmentDate ? formatDateOnly(project.firstInstallmentDate) : '-'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Recebido</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Recebido</p>
                         <p className="text-sm font-semibold text-green-600">{formatCurrency(totalPaid)}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Aberto</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Aberto</p>
                         <p className="text-sm font-semibold text-orange-600">{formatCurrency(totalOpen)}</p>
                       </div>
                       {project.paymentDiscount > 0 ? (
                         <div>
-                          <p className="text-[10px] text-[#9E9E9E]">Desconto no pagamento</p>
+                          <p className="text-xs text-[var(--vertex-muted)]">Desconto no pagamento</p>
                           <p className="text-sm font-semibold text-green-600">{formatCurrency(project.paymentDiscount)}</p>
                         </div>
                       ) : null}
                       {project.cardFeeAmount > 0 ? (
                         <div>
-                          <p className="text-[10px] text-[#9E9E9E]">Taxa do cartão ({project.cardFeePercent}%)</p>
+                          <p className="text-xs text-[var(--vertex-muted)]">Taxa do cartão ({project.cardFeePercent}%)</p>
                           <p className="text-sm font-semibold text-[#121212]">{formatCurrency(project.cardFeeAmount)}</p>
                         </div>
                       ) : null}
@@ -717,14 +764,14 @@ export default function ProjectDetailPage() {
 
             {/* Dates */}
             {selectedPhase !== 'PRODUCTION' ? <Card id="prazos" className="scroll-mt-28">
-              <CardHeader><p className="text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Datas</p></CardHeader>
+              <CardHeader><p className="text-xs font-semibold text-[var(--vertex-muted)] uppercase tracking-wide">Datas</p></CardHeader>
               <CardBody>
                 <div className="space-y-3">
                   {project.approvalDate && (
                     <div className="flex items-center gap-3">
-                      <CreditCard size={14} className="text-[#9E9E9E] flex-shrink-0" />
+                      <CreditCard size={14} className="text-[var(--vertex-muted)] flex-shrink-0" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Aprovação do orçamento</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Aprovação do orçamento</p>
                         <p className="text-sm text-[#121212]">{formatDate(project.approvalDate)}</p>
                       </div>
                     </div>
@@ -733,7 +780,7 @@ export default function ProjectDetailPage() {
                     <div className="flex items-center gap-3">
                       <ShieldCheck size={14} className="flex-shrink-0 text-emerald-600" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Pagamento confirmado</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Pagamento confirmado</p>
                         <p className="text-sm font-medium text-emerald-700">{formatDate(project.paymentConfirmedAt)}</p>
                       </div>
                     </div>
@@ -742,21 +789,21 @@ export default function ProjectDetailPage() {
                     <div className="flex items-center gap-3">
                       <Clock size={14} className="text-orange-500 flex-shrink-0" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Cobrar início</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Cobrar início</p>
                         <p className="text-sm font-medium text-orange-600">{formatDate(project.productionStartReminderDate)}</p>
                       </div>
                     </div>
                   )}
-                  {monthForecast ? <div className="flex items-center gap-3"><Calendar size={14} className="shrink-0 text-[#9E9E9E]" /><div><p className="text-[10px] text-[#9E9E9E]">Previsão de entrega</p><p className="text-sm font-medium">{monthForecast}</p></div></div> : null}
+                  {monthForecast ? <div className="flex items-center gap-3"><Calendar size={14} className="shrink-0 text-[var(--vertex-muted)]" /><div><p className="text-xs text-[var(--vertex-muted)]">Previsão de entrega</p><p className="text-sm font-medium">{monthForecast}</p></div></div> : null}
                   {!monthForecast && project.deliveryDeadlineDate && (
                     <div className="flex items-center gap-3">
-                      <Calendar size={14} className="text-[#9E9E9E] flex-shrink-0" />
+                      <Calendar size={14} className="text-[var(--vertex-muted)] flex-shrink-0" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Entrega em {project.deliveryBusinessDays} dias úteis</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Entrega em {project.deliveryBusinessDays} dias úteis</p>
                         <p className={`text-sm font-medium ${businessDaysLeft !== null && businessDaysLeft < 0 ? 'text-red-500' : 'text-[#121212]'}`}>
                           {formatDate(project.deliveryDeadlineDate)}
                           {businessDaysLeft !== null && (
-                            <span className="text-[#9E9E9E] font-normal ml-1 text-xs">
+                            <span className="text-[var(--vertex-muted)] font-normal ml-1 text-xs">
                               ({businessDaysLeft < 0 ? `${Math.abs(businessDaysLeft)} úteis atrasado` : `${businessDaysLeft} úteis`})
                             </span>
                           )}
@@ -766,22 +813,22 @@ export default function ProjectDetailPage() {
                   )}
                   {project.startDate && (
                     <div className="flex items-center gap-3">
-                      <Calendar size={14} className="text-[#9E9E9E] flex-shrink-0" />
+                      <Calendar size={14} className="text-[var(--vertex-muted)] flex-shrink-0" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Início</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Início</p>
                         <p className="text-sm text-[#121212]">{formatDate(project.startDate)}</p>
                       </div>
                     </div>
                   )}
                   {!monthForecast && project.estimatedEndDate && (
                     <div className="flex items-center gap-3">
-                      <Clock size={14} className={isDelayed ? 'text-red-500 flex-shrink-0' : 'text-[#9E9E9E] flex-shrink-0'} />
+                      <Clock size={14} className={isDelayed ? 'text-red-500 flex-shrink-0' : 'text-[var(--vertex-muted)] flex-shrink-0'} />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Previsão</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Previsão</p>
                         <p className={`text-sm font-medium ${isDelayed ? 'text-red-500' : 'text-[#121212]'}`}>
                           {formatDate(project.estimatedEndDate)}
                           {daysLeft !== null && daysLeft > 0 && (
-                            <span className="text-[#9E9E9E] font-normal ml-1 text-xs">({daysLeft}d)</span>
+                            <span className="text-[var(--vertex-muted)] font-normal ml-1 text-xs">({daysLeft}d)</span>
                           )}
                           {isDelayed && <span className="ml-1 text-xs">⚠ Atrasado</span>}
                         </p>
@@ -792,7 +839,7 @@ export default function ProjectDetailPage() {
                     <div className="flex items-center gap-3">
                       <CheckCircle size={14} className="text-green-500 flex-shrink-0" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Conclusão</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Conclusão</p>
                         <p className="text-sm text-green-600 font-medium">{formatDate(project.actualEndDate)}</p>
                       </div>
                     </div>
@@ -806,9 +853,9 @@ export default function ProjectDetailPage() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Checklist</p>
+                    <p className="text-xs font-semibold text-[var(--vertex-muted)] uppercase tracking-wide">Checklist</p>
                     {project.checklist.length > 0 && (
-                      <p className="mt-1 text-[11px] text-[#9E9E9E]">
+                      <p className="mt-1 text-xs text-[var(--vertex-muted)]">
                         {checklistDone}/{project.checklist.length} etapas
                       </p>
                     )}
@@ -818,7 +865,7 @@ export default function ProjectDetailPage() {
               </CardHeader>
               <CardBody>
                 {project.checklist.length === 0 ? (
-                  <p className="text-sm text-[#9E9E9E]">O checklist será criado ao salvar o projeto.</p>
+                  <p className="text-sm text-[var(--vertex-muted)]">O checklist será criado ao salvar o projeto.</p>
                 ) : (
                   <div className="space-y-3">
                     <div className="h-2 overflow-hidden rounded-full bg-[#F0F0F0]">
@@ -835,7 +882,7 @@ export default function ProjectDetailPage() {
                             onClick={() => handleChecklistToggle(item.id, !completed)}
                             className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-[#FAFAFA]"
                           >
-                            {completed ? <CheckSquare size={15} className="text-green-600" /> : <Square size={15} className="text-[#9E9E9E]" />}
+                            {completed ? <CheckSquare size={15} className="text-green-600" /> : <Square size={15} className="text-[var(--vertex-muted)]" />}
                             <span className={completed ? 'text-[#6B7280] line-through' : 'text-[#121212]'}>
                               {item.label}
                             </span>
@@ -891,11 +938,11 @@ export default function ProjectDetailPage() {
               <Card id="pos-venda" className="scroll-mt-28">
                 <CardHeader>
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[#9E9E9E]">Pós-venda e garantia</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--vertex-muted)]">Pós-venda e garantia</p>
                     {project.postSaleContactedAt ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600"><CheckCircle size={13} /> Realizado</span>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-600"><CheckCircle size={13} /> Realizado</span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-orange-600">Pendente</span>
+                      <span className="text-xs font-semibold text-orange-600">Pendente</span>
                     )}
                   </div>
                 </CardHeader>
@@ -904,7 +951,7 @@ export default function ProjectDetailPage() {
                     <div className="flex items-start gap-3">
                       <MessageCircle size={15} className="mt-0.5 shrink-0 text-[#FF6B00]" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Contato de pós-venda</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Contato de pós-venda</p>
                         <p className="text-sm font-medium text-[#121212]">
                           {project.postSaleContactedAt
                             ? `Realizado em ${formatDate(project.postSaleContactedAt)}`
@@ -917,7 +964,7 @@ export default function ProjectDetailPage() {
                     <div className="flex items-start gap-3">
                       <ShieldCheck size={15} className="mt-0.5 shrink-0 text-green-600" />
                       <div>
-                        <p className="text-[10px] text-[#9E9E9E]">Garantia</p>
+                        <p className="text-xs text-[var(--vertex-muted)]">Garantia</p>
                         <p className="text-sm font-medium text-[#121212]">
                           {project.warrantyEndsAt ? `Até ${formatDate(project.warrantyEndsAt)}` : 'Será registrada na conclusão.'}
                         </p>
@@ -960,13 +1007,13 @@ export default function ProjectDetailPage() {
             {/* Manager */}
             {project.manager && (
               <Card>
-                <CardHeader><p className="text-xs font-semibold text-[#9E9E9E] uppercase tracking-wide">Responsável</p></CardHeader>
+                <CardHeader><p className="text-xs font-semibold text-[var(--vertex-muted)] uppercase tracking-wide">Responsável</p></CardHeader>
                 <CardBody>
                   <div className="flex items-center gap-3">
                     <Avatar name={project.manager.name} size="md" />
                     <div>
                       <p className="text-sm font-semibold text-[#121212]">{project.manager.name}</p>
-                      <p className="text-xs text-[#9E9E9E]">{project.manager.email}</p>
+                      <p className="text-xs text-[var(--vertex-muted)]">{project.manager.email}</p>
                     </div>
                   </div>
                 </CardBody>
@@ -981,7 +1028,7 @@ export default function ProjectDetailPage() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[#121212]">Condições do cliente e recebimentos</h3>
-                  <span className="text-xs text-[#9E9E9E]">{project.payments.length} lançamento{project.payments.length !== 1 ? 's' : ''}</span>
+                  <span className="text-xs text-[var(--vertex-muted)]">{project.payments.length} lançamento{project.payments.length !== 1 ? 's' : ''}</span>
                 </div>
               </CardHeader>
               <CardBody>
@@ -994,7 +1041,7 @@ export default function ProjectDetailPage() {
                   <Link href={`/dashboard/financeiro?q=${encodeURIComponent(project.name)}`} className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg bg-[#FF6B00] px-3 py-2 text-xs font-semibold text-white hover:bg-[#E05A00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2">Abrir financeiro</Link>
                 </div>
                 {project.payments.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-[#9E9E9E]">
+                  <div className="flex flex-col items-center justify-center py-8 text-[var(--vertex-muted)]">
                     <CreditCard size={28} className="mb-2 opacity-40" />
                     <p className="text-sm">Nenhuma parcela cadastrada</p>
                   </div>
@@ -1010,11 +1057,11 @@ export default function ProjectDetailPage() {
                             <p className="text-sm font-semibold text-[#121212]">
                               {payment.type === 'DOWN_PAYMENT' ? 'Entrada' : `Parcela ${payment.installmentNumber}`}
                             </p>
-                            <p className="text-xs text-[#9E9E9E]">
+                            <p className="text-xs text-[var(--vertex-muted)]">
                               Vencimento: {formatDateOnly(payment.dueDate)}
                               {paid && payment.paidAt ? ` | Acertado em ${formatDate(payment.paidAt)}` : ''}
                             </p>
-                            <p className="mt-0.5 text-[10px] text-[#9E9E9E]">
+                            <p className="mt-0.5 text-xs text-[var(--vertex-muted)]">
                               Método: {paymentMethodLabel(payment.paymentMethod)}
                             </p>
                             {received > 0 && !paid ? <p className="mt-1 text-xs text-amber-800">Recebido parcialmente: {formatCurrency(received)} · saldo {formatCurrency(remaining)}</p> : null}
@@ -1022,7 +1069,7 @@ export default function ProjectDetailPage() {
                           <div className="flex items-center gap-3">
                             <div className="text-right">
                               <p className={`text-sm font-bold ${paid ? 'text-green-600' : 'text-[#121212]'}`}>{formatCurrency(payment.amount)}</p>
-                              <p className={`mt-1 text-[11px] ${paid ? 'text-green-700' : 'text-[#666]'}`}>{paid ? 'Acertado para a empresa' : received > 0 ? 'Parcial' : 'Em aberto'}</p>
+                              <p className={`mt-1 text-xs ${paid ? 'text-green-700' : 'text-[#666]'}`}>{paid ? 'Acertado para a empresa' : received > 0 ? 'Parcial' : 'Em aberto'}</p>
                             </div>
                             {paid && payment.paidAt && (
                               <a
@@ -1083,7 +1130,7 @@ export default function ProjectDetailPage() {
               </CardHeader>
               <CardBody>
                 {project.timeline.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#9E9E9E]">Nenhum evento registrado</p>
+                  <p className="py-4 text-center text-sm text-[var(--vertex-muted)]">Nenhum evento registrado</p>
                 ) : (
                   <div className="relative">
                     <div className="absolute bottom-0 left-3.5 top-0 w-px bg-[#E8E8E8]" />
@@ -1096,9 +1143,9 @@ export default function ProjectDetailPage() {
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-[#121212]">{event.event}</p>
                             {event.description && (
-                              <p className="mt-0.5 text-xs text-[#9E9E9E]">{event.description}</p>
+                              <p className="mt-0.5 text-xs text-[var(--vertex-muted)]">{event.description}</p>
                             )}
-                            <p className="mt-1 text-[10px] text-[#BDBDBD]">{formatDate(event.date)}</p>
+                            <p className="mt-1 text-xs text-[#BDBDBD]">{formatDate(event.date)}</p>
                           </div>
                         </div>
                       ))}
@@ -1154,14 +1201,14 @@ export default function ProjectDetailPage() {
                       <div className="flex-1 bg-[#F5F5F5] rounded-xl px-4 py-3">
                         <div className="flex items-center justify-between mb-1">
                           <p className="text-xs font-semibold text-[#121212]">{n.author.name}</p>
-                          <p className="text-[10px] text-[#9E9E9E]">{formatDateRelative(n.createdAt)}</p>
+                          <p className="text-xs text-[var(--vertex-muted)]">{formatDateRelative(n.createdAt)}</p>
                         </div>
                         <p className="text-sm text-[#121212] leading-relaxed whitespace-pre-wrap">{n.content}</p>
                       </div>
                     </div>
                   ))}
                   {project.notes.length === 0 && (
-                    <p className="text-sm text-[#9E9E9E] text-center py-4">Nenhum comentário ainda</p>
+                    <p className="text-sm text-[var(--vertex-muted)] text-center py-4">Nenhum comentário ainda</p>
                   )}
                 </div>
               </CardBody>

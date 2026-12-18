@@ -97,9 +97,9 @@ export function ProjectPhaseWorkspace({
   }
 
   return (
-    <section className="overflow-hidden rounded-lg border border-[#E3E3E3] bg-white shadow-sm" aria-label="Fluxo do projeto">
-      <div className="overflow-x-auto border-b border-[#EAEAEA]">
-        <div className="grid min-w-[720px] grid-cols-4">
+    <section id="fluxo-projeto" className="scroll-mt-4 overflow-hidden rounded-xl border border-[var(--vertex-divider)] bg-white" aria-label="Fluxo do projeto">
+      <div className="border-b border-[var(--vertex-divider)]">
+        <div role="group" aria-label="Fases do projeto" className="grid grid-cols-2 xl:grid-cols-4">
           {PROJECT_MACRO_PHASES.map((phase, index) => {
             const Icon = PHASE_ICONS[phase]
             const reached = index <= currentIndex
@@ -111,21 +111,22 @@ export function ProjectPhaseWorkspace({
                 key={phase}
                 type="button"
                 disabled={!reached}
+                aria-pressed={active}
                 onClick={() => reached && onSelect(phase)}
-                className={`relative flex min-h-[78px] items-center gap-3 border-r border-[#EEEEEE] px-4 text-left transition-colors last:border-r-0 ${
-                  active ? 'bg-[#FFF4EC]' : reached ? 'bg-white hover:bg-[#FAFAFA]' : 'cursor-not-allowed bg-[#F7F7F7] opacity-55'
+                className={`relative flex min-h-[70px] items-center gap-2 border-r border-b border-[var(--vertex-divider)] px-3 text-left sm:px-4 transition-colors last:border-r-0 ${
+                  active ? 'bg-[#FFF4EC]' : reached ? 'bg-white hover:bg-[#FAFAFA]' : 'cursor-not-allowed bg-[var(--vertex-surface-subtle)]'
                 }`}
               >
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                  active ? 'bg-[#FF6B00] text-white' : finished ? 'bg-emerald-100 text-emerald-700' : 'bg-[#EEEEEE] text-[#777]'
+                  active ? 'bg-[var(--vertex-brand)] text-[var(--vertex-on-brand)]' : finished ? 'bg-emerald-100 text-emerald-700' : 'bg-[#EEEEEE] text-[var(--vertex-muted)]'
                 }`}>
                   {finished ? <Check size={17} /> : <Icon size={17} />}
                 </span>
                 <span className="min-w-0">
-                  <span className={`block text-xs font-semibold ${active ? 'text-[#C65300]' : 'text-[#222]'}`}>
-                    {index + 1}. {PROJECT_MACRO_PHASE_LABELS[phase]}
+                  <span className={`block text-xs font-semibold ${active ? 'text-[var(--vertex-action)]' : 'text-[#222]'}`}>
+                    {PROJECT_MACRO_PHASE_LABELS[phase]}
                   </span>
-                  <span className="mt-1 block text-[11px] leading-4 text-[#888]">
+                  <span className="mt-1 block text-xs leading-4 text-[var(--vertex-muted)]">
                     {phase === currentPhase ? 'Etapa atual' : finished ? 'Concluída' : 'Próxima etapa'}
                   </span>
                 </span>
@@ -140,26 +141,26 @@ export function ProjectPhaseWorkspace({
         <div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#FF6B00]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--vertex-action)]">
                 {isCurrent ? 'O que fazer agora' : 'Consulta da etapa'}
               </p>
               <h2 className="mt-1 text-lg font-bold text-[#121212]">{isCurrent ? PRODUCTION_STAGE_LABELS[stage] : PROJECT_MACRO_PHASE_LABELS[selectedPhase]}</h2>
-              <p className="mt-1 text-sm text-[#777]">{isCurrent ? PRODUCTION_STAGE_DESCRIPTIONS[stage] : PROJECT_MACRO_PHASE_DESCRIPTIONS[selectedPhase]}</p>
+              <p className="mt-1 text-sm text-[var(--vertex-muted)]">{isCurrent ? PRODUCTION_STAGE_DESCRIPTIONS[stage] : PROJECT_MACRO_PHASE_DESCRIPTIONS[selectedPhase]}</p>
             </div>
-            <div className="flex shrink-0 items-center gap-2 text-xs text-[#777]">
+            <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--vertex-muted)]">
               <span className="font-semibold text-[#121212]">{completedTasks}/{tasks.length}</span>
               tarefas concluídas
             </div>
           </div>
 
-          <p className="mt-3 text-xs leading-5 text-[#777]">
+          <p className="mt-3 text-xs leading-5 text-[var(--vertex-muted)]">
             A lista é de acompanhamento. Os registros são opcionais para mudar a etapa ou concluir o pedido.
           </p>
 
           <div className="mt-4 space-y-4">
             {taskGroups.map((group) => (
               <div key={group.key}>
-                <p className="mb-2 text-[10px] font-semibold uppercase text-[#999]">{group.label}</p>
+                <p className="mb-2 text-xs font-semibold uppercase text-[var(--vertex-muted)]">{group.label}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {group.tasks.map((task) => (
                     <div key={task.key} className={`flex min-h-11 items-center gap-2 border px-3 py-2 ${
@@ -169,7 +170,7 @@ export function ProjectPhaseWorkspace({
                         ? <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
                         : <Circle size={16} className={task.required ? 'shrink-0 text-amber-600' : 'shrink-0 text-[#AAA]'} />}
                       <span className={`text-xs font-medium ${task.completed ? 'text-emerald-800' : 'text-[#333]'}`}>{task.label}</span>
-                      {!task.required && !task.completed ? <span className="ml-auto text-[10px] text-[#999]">Opcional</span> : null}
+                      {!task.required && !task.completed ? <span className="ml-auto text-xs text-[var(--vertex-muted)]">Opcional</span> : null}
                     </div>
                   ))}
                 </div>
@@ -179,7 +180,7 @@ export function ProjectPhaseWorkspace({
 
           {isCurrent ? (
             <div className={`mt-4 border-l-2 px-3 py-2.5 ${nextTask ? 'border-amber-500 bg-amber-50/70' : 'border-emerald-500 bg-emerald-50/70'}`}>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#777]">Próxima ação</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--vertex-muted)]">Próxima ação</p>
               <p className="mt-1 text-sm font-semibold text-[#121212]">
                 {nextAction.action === 'ADVANCE_PHASE' && nextStage ? PRODUCTION_STAGE_LABELS[nextStage] : nextAction.label}
               </p>
@@ -197,16 +198,16 @@ export function ProjectPhaseWorkspace({
         </div>
 
         <aside className="border-l-0 border-[#EEEEEE] lg:border-l lg:pl-5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#999]">Resumo desta etapa</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--vertex-muted)]">Resumo desta etapa</p>
           <dl className="mt-3 space-y-2 text-xs">
-            <div className="flex justify-between gap-3"><dt className="text-[#888]">Etapa geral do pedido</dt><dd className="text-right font-semibold text-[#222]">{PRODUCTION_STAGE_LABELS[stage]}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#888]">Ambientes</dt><dd className="font-semibold text-[#222]">{environmentProgress}%</dd></div>
-            {deadlineLabel ? <div className="flex justify-between gap-3"><dt className="text-[#888]">Prazo</dt><dd className="text-right font-semibold text-[#222]">{deadlineLabel}</dd></div> : null}
-            {financialLabel ? <div className="flex justify-between gap-3"><dt className="text-[#888]">Financeiro</dt><dd className="text-right font-semibold text-[#222]">{financialLabel}</dd></div> : null}
+            <div className="flex justify-between gap-3"><dt className="text-[var(--vertex-muted)]">Etapa geral do pedido</dt><dd className="text-right font-semibold text-[#222]">{PRODUCTION_STAGE_LABELS[stage]}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-[var(--vertex-muted)]">Ambientes</dt><dd className="font-semibold text-[#222]">{environmentProgress}%</dd></div>
+            {deadlineLabel ? <div className="flex justify-between gap-3"><dt className="text-[var(--vertex-muted)]">Prazo</dt><dd className="text-right font-semibold text-[#222]">{deadlineLabel}</dd></div> : null}
+            {financialLabel ? <div className="flex justify-between gap-3"><dt className="text-[var(--vertex-muted)]">Financeiro</dt><dd className="text-right font-semibold text-[#222]">{financialLabel}</dd></div> : null}
           </dl>
 
           <div className="mt-4 border-t border-[#EEEEEE] pt-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#999]">Registros e aprovações</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--vertex-muted)]">Registros e aprovações</p>
             <div className="mt-2 space-y-2">
               {workflowStatuses.map((status) => (
                 <div key={status.key} className="flex items-start gap-2">
@@ -215,7 +216,7 @@ export function ProjectPhaseWorkspace({
                     : <Circle size={15} className="mt-0.5 shrink-0 text-amber-600" />}
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[#222]">{status.label}</p>
-                    <p className="mt-0.5 text-[10px] leading-4 text-[#777]">{status.detail}</p>
+                    <p className="mt-0.5 text-xs leading-4 text-[var(--vertex-muted)]">{status.detail}</p>
                   </div>
                 </div>
               ))}
@@ -225,7 +226,7 @@ export function ProjectPhaseWorkspace({
           {isCurrent && blockers.length > 0 ? (
             <div className="mt-4 border border-amber-200 bg-amber-50 px-3 py-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-900"><LockKeyhole size={14} /> {blockers.length} pendência{blockers.length > 1 ? 's' : ''}</div>
-              <p className="mt-1 text-[11px] leading-4 text-amber-800">Resolva os itens destacados para avançar com segurança.</p>
+              <p className="mt-1 text-xs leading-4 text-amber-800">Resolva os itens destacados para avançar com segurança.</p>
             </div>
           ) : null}
 
@@ -236,7 +237,7 @@ export function ProjectPhaseWorkspace({
                 {advanceLabel}
               </Button>
               {blockers.length > 0 && canOverridePhase ? (
-                <button type="button" onClick={() => setShowOverride((value) => !value)} className="w-full text-center text-[11px] font-semibold text-[#777] hover:text-[#FF6B00]">
+                <button type="button" onClick={() => setShowOverride((value) => !value)} className="w-full text-center text-xs font-semibold text-[var(--vertex-muted)] hover:text-[var(--vertex-action)]">
                   Liberar manualmente com justificativa
                 </button>
               ) : null}
@@ -250,7 +251,7 @@ export function ProjectPhaseWorkspace({
           ) : null}
 
           {isCurrent && blockers.length > 0 ? (
-            <button type="button" onClick={onEdit} className="mt-3 w-full text-center text-[11px] font-semibold text-[#FF6B00] hover:underline">
+            <button type="button" onClick={onEdit} className="mt-3 w-full text-center text-xs font-semibold text-[var(--vertex-action)] hover:underline">
               Editar dados do projeto
             </button>
           ) : null}

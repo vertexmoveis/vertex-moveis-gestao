@@ -12,8 +12,8 @@ export function Card({ children, className, hover, onClick, ...props }: CardProp
     <div
       onClick={onClick}
       className={cn(
-        'bg-white rounded-xl border border-[#E8E8E8] shadow-sm',
-        hover && 'hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer',
+        'bg-white rounded-xl border border-[var(--vertex-divider)]',
+        hover && 'hover:border-[var(--vertex-control-border)] transition-colors duration-200 cursor-pointer',
         onClick && 'cursor-pointer',
         className
       )}
@@ -26,12 +26,12 @@ export function Card({ children, className, hover, onClick, ...props }: CardProp
 
 export function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('px-5 py-4 border-b border-[#F0F0F0]', className)}>
+    <div className={cn('px-4 py-4 sm:px-5 border-b border-[var(--vertex-divider)]', className)}>
       {children}
     </div>
   )
 }
 
 export function CardBody({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('px-5 py-4', className)}>{children}</div>
+  return <div className={cn('px-4 py-4 sm:px-5', className)}>{children}</div>
 }

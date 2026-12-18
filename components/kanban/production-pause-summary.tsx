@@ -13,7 +13,7 @@ export function ProductionPauseSummary({ project }: { project: ProjectData }) {
   if (!pauses.length) return null
 
   return (
-    <div className="rounded-md bg-sky-50 px-2 py-1.5 text-[11px] leading-4 text-sky-900">
+    <div className="rounded-md bg-[var(--vertex-external-bg)] px-2 py-1.5 text-xs leading-4 text-[var(--vertex-external)]">
       <p className="flex items-center gap-1.5 font-semibold"><HardHat size={13} aria-hidden="true" /> {CUSTOMER_SITE_PAUSE_LABEL}</p>
       <ul className="mt-0.5 space-y-1">
         {pauses.map(({ id, name, pause }) => (
@@ -29,7 +29,7 @@ export function ProductionPauseSummary({ project }: { project: ProjectData }) {
 
 export function BoletoPaymentPauseSummary({ note }: { note?: string | null }) {
   return (
-    <div className="rounded-md bg-sky-50 px-2 py-1.5 text-[11px] leading-4 text-sky-900">
+    <div className="rounded-md bg-[var(--vertex-external-bg)] px-2 py-1.5 text-xs leading-4 text-[var(--vertex-external)]">
       <p className="flex items-center gap-1.5 font-semibold"><ReceiptText size={13} aria-hidden="true" /> {BOLETO_PAYMENT_PAUSE_LABEL}</p>
       {note && note !== BOLETO_PAYMENT_PAUSE_LABEL ? <p className="break-words">{note}</p> : null}
     </div>

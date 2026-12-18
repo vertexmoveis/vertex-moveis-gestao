@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Bell, Plus, X, FolderOpen, UserRound, Calculator, Clock3, Check } from 'lucide-react'
+import { Search, Bell, Plus, X, FolderOpen, UserRound, Calculator, Clock3, Check, type LucideIcon } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,7 @@ interface HeaderProps {
   userName?: string
   action?: {
     label: string
+    icon?: LucideIcon
     onClick: () => void
   }
 }
@@ -77,6 +78,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
   const [searchLoading, setSearchLoading] = useState(false)
   const [query, setQuery] = useState('')
   const router = useRouter()
+  const ActionIcon = action?.icon ?? Plus
 
   const updateNotificationState = useCallback(async (item: HeaderNotification, action: 'READ' | 'SNOOZE' | 'RESOLVE') => {
     if (action === 'READ') {
@@ -167,13 +169,13 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-[#E8E8E8] bg-white py-4 pl-14 pr-4 sm:gap-4 sm:pr-6 lg:px-6">
+    <header className="sticky top-0 z-30 grid min-h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--vertex-divider)] bg-white px-4 py-3 pl-[4.25rem] sm:flex sm:gap-3 sm:pr-6 lg:px-6">
       <div className="flex-1 min-w-0">
-        <h1 className="text-lg font-bold text-[#121212] truncate">{title}</h1>
-        {subtitle && <p className="mt-0.5 truncate text-xs text-[#9E9E9E]">{subtitle}</p>}
+        <h1 className="break-words text-xl font-semibold leading-tight tracking-tight text-[var(--vertex-text)] sm:text-[26px]">{title}</h1>
+        {subtitle && <p className="mt-0.5 break-words text-xs text-[var(--vertex-muted)] sm:text-sm">{subtitle}</p>}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 sm:gap-2">
         {/* Search */}
         <div className={cn(
           'relative transition-all duration-200',
@@ -197,20 +199,20 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                   }
                 }}
                 placeholder="Buscar cliente, projeto ou orçamento..."
-                className="w-full text-sm bg-[#F5F5F5] border border-[#D9D9D9] rounded-lg pl-9 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent"
+                className="w-full text-sm bg-[#F5F5F5] border border-[#D9D9D9] rounded-lg pl-9 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent"
               />
-              <Search size={15} className="absolute left-3 text-[#9E9E9E]" />
+              <Search size={15} className="absolute left-3 text-[var(--vertex-muted)]" />
               <button
                 type="button"
                 aria-label="Fechar busca"
                 onClick={closeSearch}
-                className="absolute right-2 text-[#9E9E9E] hover:text-[#121212]"
+                className="absolute right-2 text-[var(--vertex-muted)] hover:text-[#121212]"
               >
                 <X size={14} />
               </button>
               {query.trim().length >= 2 && (
                 <div id="global-search-results" className="absolute right-0 top-11 z-50 w-full overflow-hidden rounded-lg border border-[#E8E8E8] bg-white shadow-xl">
-                  <div className="border-b border-[#F0F0F0] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#9E9E9E]">
+                  <div className="border-b border-[#F0F0F0] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--vertex-muted)]">
                     Busca geral
                   </div>
                   {searchLoading ? (
@@ -222,7 +224,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                   ) : searchResults.length === 0 ? (
                     <div className="px-4 py-5 text-center">
                       <p className="text-sm font-medium text-[#121212]">Nada encontrado</p>
-                      <p className="mt-1 text-xs text-[#777]">Tente buscar pelo nome do cliente, projeto ou orçamento.</p>
+                      <p className="mt-1 text-xs text-[var(--vertex-muted)]">Tente buscar pelo nome do cliente, projeto ou orçamento.</p>
                     </div>
                   ) : (
                     <div className="max-h-80 overflow-y-auto p-1">
@@ -246,9 +248,9 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-2">
                                 <span className="truncate text-sm font-semibold text-[#121212]">{item.title}</span>
-                                <span className="rounded-full bg-[#F5F5F5] px-2 py-0.5 text-[10px] font-semibold text-[#777]">{config.label}</span>
+                                <span className="rounded-full bg-[#F5F5F5] px-2 py-0.5 text-[10px] font-semibold text-[var(--vertex-muted)]">{config.label}</span>
                               </span>
-                              <span className="mt-0.5 block truncate text-xs text-[#777]">{item.subtitle}</span>
+                              <span className="mt-0.5 block truncate text-xs text-[var(--vertex-muted)]">{item.subtitle}</span>
                             </span>
                           </button>
                         )
@@ -265,7 +267,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
               aria-expanded={searchOpen}
               aria-controls="global-search-results"
               onClick={() => setSearchOpen(true)}
-              className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#F5F5F5] text-[#9E9E9E] hover:text-[#121212] transition-colors"
+              className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#F5F5F5] text-[var(--vertex-muted)] hover:text-[#121212] transition-colors"
             >
               <Search size={18} />
             </button>
@@ -285,7 +287,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
               if (nextOpen && !notificationsLoaded && !notificationsLoading) void refreshNotifications()
             }}
             className={cn(
-              'relative w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#F5F5F5] text-[#9E9E9E] hover:text-[#121212] transition-colors',
+              'relative w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#F5F5F5] text-[var(--vertex-muted)] hover:text-[#121212] transition-colors',
               notificationsOpen && 'bg-[#F5F5F5] text-[#121212]'
             )}
           >
@@ -305,7 +307,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                   type="button"
                   aria-label="Fechar notificações"
                   onClick={() => setNotificationsOpen(false)}
-                  className="w-7 h-7 flex items-center justify-center rounded-md text-[#9E9E9E] hover:text-[#121212] hover:bg-[#F5F5F5]"
+                  className="w-7 h-7 flex items-center justify-center rounded-md text-[var(--vertex-muted)] hover:text-[#121212] hover:bg-[#F5F5F5]"
                 >
                   <X size={14} />
                 </button>
@@ -320,7 +322,7 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                 ) : notifications.length === 0 ? (
                   <div className="px-4 py-5 text-center">
                     <p className="text-sm font-medium text-[#121212]">Tudo em dia</p>
-                    <p className="mt-1 text-xs text-[#777]">Nenhum alerta importante agora.</p>
+                    <p className="mt-1 text-xs text-[var(--vertex-muted)]">Nenhum alerta importante agora.</p>
                   </div>
                 ) : (
                   notifications.map((item) => (
@@ -343,14 +345,14 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
                         />
                         <div>
                           <p className="text-sm font-medium text-[#121212]">{item.title}</p>
-                          <p className="mt-1 text-xs text-[#777]">{item.body}</p>
+                          <p className="mt-1 text-xs text-[var(--vertex-muted)]">{item.body}</p>
                         </div>
                         </div>
                       </button>
-                      <button type="button" title="Adiar por 1 dia" aria-label="Adiar por 1 dia" onClick={() => void updateNotificationState(item, 'SNOOZE')} className="mt-1 flex h-8 w-8 items-center justify-center rounded-md text-[#777] hover:bg-white hover:text-[#121212]">
+                      <button type="button" title="Adiar por 1 dia" aria-label="Adiar por 1 dia" onClick={() => void updateNotificationState(item, 'SNOOZE')} className="mt-1 flex h-8 w-8 items-center justify-center rounded-md text-[var(--vertex-muted)] hover:bg-white hover:text-[#121212]">
                         <Clock3 size={14} />
                       </button>
-                      <button type="button" title="Marcar como resolvido" aria-label="Marcar como resolvido" onClick={() => void updateNotificationState(item, 'RESOLVE')} className="mt-1 flex h-8 w-8 items-center justify-center rounded-md text-[#777] hover:bg-white hover:text-emerald-600">
+                      <button type="button" title="Marcar como resolvido" aria-label="Marcar como resolvido" onClick={() => void updateNotificationState(item, 'RESOLVE')} className="mt-1 flex h-8 w-8 items-center justify-center rounded-md text-[var(--vertex-muted)] hover:bg-white hover:text-emerald-600">
                         <Check size={14} />
                       </button>
                     </div>
@@ -362,20 +364,19 @@ export function Header({ title, subtitle, userName, action }: HeaderProps) {
         </div>
 
         {/* Action button */}
-        {action && (
-          <Button size="sm" aria-label={action.label} onClick={action.onClick} className="gap-1.5">
-            <Plus size={15} />
-            <span className="hidden sm:inline">{action.label}</span>
-          </Button>
-        )}
-
         {/* Avatar */}
         {userName && (
-          <div className="ml-1">
+          <div className="ml-1 hidden sm:block">
             <Avatar name={userName} size="sm" />
           </div>
         )}
       </div>
+      {action && (
+        <Button aria-label={action.label} onClick={action.onClick} className="col-span-2 justify-self-start gap-2 max-sm:min-h-11 sm:shrink-0">
+          <ActionIcon size={16} aria-hidden="true" />
+          {action.label}
+        </Button>
+      )}
     </header>
   )
 }

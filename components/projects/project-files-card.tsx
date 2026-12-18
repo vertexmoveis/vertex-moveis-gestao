@@ -262,6 +262,7 @@ export function ProjectFilesCard({
             <input
               ref={inputRef}
               type="file"
+              aria-label="Adicionar fotos ou documentos ao projeto"
               accept={PROJECT_FILE_ACCEPT}
               multiple
               className="sr-only"

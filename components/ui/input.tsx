@@ -14,6 +14,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, helperText, icon, ...props }, ref) => {
     const generatedId = useId()
     const inputId = props.id || generatedId
+    const messageId = inputId + '-description'
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
@@ -21,27 +22,29 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         )}
         <div className="relative">
           {icon && (
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9E9E9E]">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--vertex-muted)]">
               {icon}
             </div>
           )}
           <input
             ref={ref}
             className={cn(
-              'w-full bg-white border border-[#D9D9D9] rounded-lg px-3 py-2 text-sm text-[#121212] placeholder:text-[#9E9E9E]',
-              'focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent',
-              'disabled:bg-[#F5F5F5] disabled:cursor-not-allowed',
+              'min-h-10 w-full min-w-0 bg-white border border-[var(--vertex-control-border)] rounded-lg px-3 py-2 text-sm text-[var(--vertex-text)] placeholder:text-[var(--vertex-muted)]',
+              'focus:border-[var(--vertex-action)] focus:outline-2 focus:outline-offset-1 focus:outline-[var(--vertex-focus)]',
+              'disabled:border-[var(--vertex-divider)] disabled:bg-[var(--vertex-disabled-bg)] disabled:text-[var(--vertex-disabled-text)] disabled:cursor-not-allowed',
               'transition-all duration-150',
               icon && 'pl-9',
-              error && 'border-red-500 focus:ring-red-500',
+              error && 'border-[var(--vertex-danger)] focus:outline-[var(--vertex-danger)]',
               className
             )}
             {...props}
             id={inputId}
+            aria-invalid={error ? true : props['aria-invalid']}
+            aria-describedby={[props['aria-describedby'], (error || helperText) && messageId].filter(Boolean).join(' ') || undefined}
           />
         </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        {!error && helperText && <p className="text-xs text-[#777]">{helperText}</p>}
+        {error && <p id={messageId} className="text-xs text-[var(--vertex-danger)]">{error}</p>}
+        {!error && helperText && <p id={messageId} className="text-xs text-[var(--vertex-muted)]">{helperText}</p>}
       </div>
     )
   }
@@ -57,6 +60,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, label, error, ...props }, ref) => {
     const generatedId = useId()
     const inputId = props.id || generatedId
+    const messageId = inputId + '-description'
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
@@ -65,18 +69,20 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           ref={ref}
           className={cn(
-            'w-full bg-white border border-[#D9D9D9] rounded-lg px-3 py-2 text-sm text-[#121212] placeholder:text-[#9E9E9E]',
-            'focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent',
-            'disabled:bg-[#F5F5F5] disabled:cursor-not-allowed resize-none',
+            'w-full min-w-0 bg-white border border-[var(--vertex-control-border)] rounded-lg px-3 py-2 text-sm text-[var(--vertex-text)] placeholder:text-[var(--vertex-muted)]',
+            'focus:border-[var(--vertex-action)] focus:outline-2 focus:outline-offset-1 focus:outline-[var(--vertex-focus)]',
+            'disabled:border-[var(--vertex-divider)] disabled:bg-[var(--vertex-disabled-bg)] disabled:text-[var(--vertex-disabled-text)] disabled:cursor-not-allowed resize-none',
             'transition-all duration-150',
-            error && 'border-red-500 focus:ring-red-500',
+            error && 'border-[var(--vertex-danger)] focus:outline-[var(--vertex-danger)]',
             className
           )}
           rows={3}
           {...props}
           id={inputId}
+          aria-invalid={error ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], error && messageId].filter(Boolean).join(' ') || undefined}
         />
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <p id={messageId} className="text-xs text-[var(--vertex-danger)]">{error}</p>}
       </div>
     )
   }
@@ -94,6 +100,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, label, error, options, placeholder, ...props }, ref) => {
     const generatedId = useId()
     const inputId = props.id || generatedId
+    const messageId = inputId + '-description'
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
@@ -102,15 +109,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           className={cn(
-            'w-full bg-white border border-[#D9D9D9] rounded-lg px-3 py-2 text-sm text-[#121212]',
-            'focus:outline-none focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent',
-            'disabled:bg-[#F5F5F5] disabled:cursor-not-allowed',
+            'min-h-10 w-full min-w-0 bg-white border border-[var(--vertex-control-border)] rounded-lg px-3 py-2 text-sm text-[var(--vertex-text)]',
+            'focus:border-[var(--vertex-action)] focus:outline-2 focus:outline-offset-1 focus:outline-[var(--vertex-focus)]',
+            'disabled:border-[var(--vertex-divider)] disabled:bg-[var(--vertex-disabled-bg)] disabled:text-[var(--vertex-disabled-text)] disabled:cursor-not-allowed',
             'transition-all duration-150',
-            error && 'border-red-500 focus:ring-red-500',
+            error && 'border-[var(--vertex-danger)] focus:outline-[var(--vertex-danger)]',
             className
           )}
           {...props}
           id={inputId}
+          aria-invalid={error ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], error && messageId].filter(Boolean).join(' ') || undefined}
         >
           {placeholder && <option value="">{placeholder}</option>}
           {options.map((opt) => (
@@ -119,7 +128,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             </option>
           ))}
         </select>
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <p id={messageId} className="text-xs text-[var(--vertex-danger)]">{error}</p>}
       </div>
     )
   }

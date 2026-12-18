@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -13,65 +13,59 @@ interface ModalProps {
   className?: string
 }
 
+const sizes = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
+
 export function Modal({ open, onClose, title, children, size = 'md', className }: ModalProps) {
-  const overlayRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
 
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!open || !dialog) return
+    const trigger = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      document.body.style.overflow = previousOverflow
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
     }
-    return () => { document.body.style.overflow = '' }
   }, [open])
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    if (open) window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [open, onClose])
 
   if (!open) return null
 
-  const sizes = {
-    sm: 'max-w-sm',
-    md: 'max-w-lg',
-    lg: 'max-w-2xl',
-    xl: 'max-w-4xl',
-  }
-
   return (
-    <div
-      ref={overlayRef}
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-      onClick={(e) => { if (e.target === overlayRef.current) onClose() }}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : 'Janela de ação'}
+      onCancel={event => { event.preventDefault(); onClose() }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+      }}
+      className={cn(
+        'm-auto w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-xl border border-[var(--vertex-divider)] bg-white p-0 text-[var(--vertex-text)] shadow-xl backdrop:bg-black/45',
+        sizes[size],
+        className
+      )}
     >
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" />
-      <div
-        className={cn(
-          'relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden bg-white rounded-2xl shadow-2xl animate-fade-in',
-          sizes[size],
-          className
-        )}
-      >
-        {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-[#F0F0F0]">
-            <h2 className="text-base font-semibold text-[#121212]">{title}</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar"
-              title="Fechar"
-              className="p-1.5 rounded-lg hover:bg-[#F5F5F5] text-[#9E9E9E] hover:text-[#121212] transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        )}
-        <div className="overflow-y-auto p-6">{children}</div>
+      <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--vertex-divider)] px-4 py-2 sm:px-6">
+          {title && <h2 id={titleId} className="min-w-0 break-words text-lg font-semibold">{title}</h2>}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="ml-auto grid size-11 shrink-0 place-items-center rounded-lg text-[var(--vertex-muted)] transition-colors hover:bg-[var(--vertex-surface-subtle)]"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
       </div>
-    </div>
+    </dialog>
   )
 }

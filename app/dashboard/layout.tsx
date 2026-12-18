@@ -11,7 +11,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="fixed inset-0 flex min-h-[100dvh] overflow-clip bg-[#F5F5F5] print:static print:h-auto print:min-h-screen print:overflow-visible">
+    <div className="fixed inset-0 flex min-h-[100dvh] overflow-clip bg-[var(--vertex-canvas)] text-[var(--vertex-text)] print:static print:h-auto print:min-h-screen print:overflow-visible">
       <a href="#conteudo-principal" className="skip-link">Ir para o conteúdo principal</a>
       <ClientMonitor />
       <Sidebar
